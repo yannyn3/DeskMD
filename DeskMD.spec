@@ -15,12 +15,26 @@ excludes = [
     "pytest", "IPython", "jupyter", "notebook",
 ]
 
+hiddenimports = ["app.server", "app.win_integration", "app.win_space_preview"]
+if sys.platform == "darwin":
+    hiddenimports += [
+        "webview.platforms.cocoa",
+        "objc",
+        "Foundation",
+        "AppKit",
+        "WebKit",
+        "Security",
+        "PyObjCTools",
+        "PyObjCTools.AppHelper",
+        "proxy_tools",
+    ]
+
 a = Analysis(
     [str(ROOT / "app" / "launcher.py")],
     pathex=[str(ROOT)],
     binaries=[],
     datas=datas,
-    hiddenimports=["app.server", "app.win_integration", "app.win_space_preview"],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -45,6 +59,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    target_arch="arm64" if sys.platform == "darwin" else None,
     icon=icon_file,
 )
 
@@ -64,10 +79,15 @@ if sys.platform == "darwin":
         icon=icon_file,
         bundle_identifier="com.yannyn3.deskmd",
         info_plist={
-            "CFBundleShortVersionString": "2.7.0",
-            "CFBundleVersion": "2.7.0",
+            "CFBundleName": "DeskMD",
+            "CFBundleDisplayName": "DeskMD",
+            "CFBundleShortVersionString": "2.7.1",
+            "CFBundleVersion": "2.7.1",
             "LSMinimumSystemVersion": "12.0",
             "NSHighResolutionCapable": True,
+            "NSAppTransportSecurity": {
+                "NSAllowsLocalNetworking": True,
+            },
             "CFBundleDocumentTypes": [
                 {
                     "CFBundleTypeName": "Markdown Document",

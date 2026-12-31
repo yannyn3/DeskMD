@@ -68,17 +68,25 @@ from pathlib import Path
 if getattr(sys, "frozen", False):
     BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
     APP_ROOT = Path(sys.executable).resolve().parent
+    if sys.platform == "darwin":
+        DATA_DIR = Path.home() / "Library" / "Application Support" / "DeskMD"
+    else:
+        DATA_DIR = APP_ROOT / "data"
 else:
     APP_ROOT = Path(__file__).resolve().parent.parent
     BUNDLE_ROOT = APP_ROOT
+    DATA_DIR = APP_ROOT / "data"
     if str(APP_ROOT) not in sys.path:
         sys.path.insert(0, str(APP_ROOT))
 
 HOST = "127.0.0.1"
 PORT = 18421
 BASE_URL = f"http://{HOST}:{PORT}"
-DATA_DIR = APP_ROOT / "data"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    DATA_DIR = Path.home() / ".deskmd_data"
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
 PROFILE_DIR = DATA_DIR / "desktop_window_profile"
 HWND_FILE = DATA_DIR / "runtime_hwnd.txt"
 ICON_ICO = BUNDLE_ROOT / "web" / "icon.ico"
@@ -687,16 +695,17 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
         init_x = wl + max(0, (wr - wl - w) // 2)
         init_y = wt_y + max(0, (wb - wt_y - h) // 2)
 
+    is_mac = (sys.platform == "darwin")
     win = webview.create_window(
         title="DeskMD",
         url=url,
-        x=init_x,
-        y=init_y,
+        x=None if is_mac else init_x,
+        y=None if is_mac else init_y,
         width=w,
         height=h,
         min_size=(620, 460),
         resizable=True,
-        frameless=True,
+        frameless=not is_mac,
         easy_drag=False,
         js_api=api,
         background_color="#F2F0EA",
@@ -792,9 +801,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="DeskMD 独立桌面工作台启动器")
     parser.add_argument("--quick", help="以极速预览浮窗打开指定 Markdown/TXT 文件")
     parser.add_argument("--server-only", action="store_true", help="仅启动本地服务不拉起窗口")
-    args = parser.parse_args()
+    # 必须使用 parse_known_args：macOS 双击 .app 会自动注入 -psn_0_xxx 参数，parse_args 会直接闪退！
+    args, unknown = parser.parse_known_args()
 
     quick_file = args.quick
+    if not quick_file and unknown:
+        for tok in unknown:
+            if tok.startswith("-"):
+                continue
+            try:
+                p = Path(tok)
+                if p.exists() and p.is_file() and p.suffix.lower() in {".md", ".markdown", ".mdown", ".txt"}:
+                    quick_file = str(p.resolve())
+                    break
+            except Exception:
+                pass
 
     if args.server_only:
         from app.server import create_server
@@ -820,7 +841,8 @@ def main() -> int:
             break
         time.sleep(0.06)
 
-    frameless_url = build_url(quick_file, frameless=True)
+    use_frameless = (sys.platform != "darwin")
+    frameless_url = build_url(quick_file, frameless=use_frameless)
     if launch_frameless_webview(frameless_url, quick=bool(quick_file)):
         os._exit(0)
 

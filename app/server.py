@@ -26,18 +26,29 @@ if not getattr(sys, "frozen", False):
 
 from app import win_integration
 
-# 兼容 PyInstaller 打包（_MEIPASS）与源码运行
+# 兼容 PyInstaller 打包（_MEIPASS）与源码运行；macOS 打包态严格写入 ~/Library/Application Support/DeskMD（杜绝 .app/.dmg 只读目录崩溃！）
 if getattr(sys, "frozen", False):
     BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
     APP_ROOT = Path(sys.executable).resolve().parent
+    if sys.platform == "darwin":
+        DATA_DIR = Path.home() / "Library" / "Application Support" / "DeskMD"
+        DEFAULT_NOTES_DIR = Path.home() / "Documents" / "DeskMD-Notes"
+    else:
+        DATA_DIR = APP_ROOT / "data"
+        DEFAULT_NOTES_DIR = APP_ROOT / "notes"
 else:
     APP_ROOT = Path(__file__).resolve().parent.parent
     BUNDLE_ROOT = APP_ROOT
+    DATA_DIR = APP_ROOT / "data"
+    DEFAULT_NOTES_DIR = APP_ROOT / "notes"
 
 WEB_DIR = BUNDLE_ROOT / "web"
 EXAMPLES_DIR = BUNDLE_ROOT / "examples"
-DATA_DIR = APP_ROOT / "data"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    DATA_DIR = Path.home() / ".deskmd_data"
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA_DIR / "config.json"
 
 # 单实例瞬开回调与待打开队列（Event 驱动毫秒级推送，彻底告别 450ms 轮询延迟）
@@ -105,7 +116,7 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableLiveSpotlight": True,
     "enableAutoSave": True,
     "autoSaveIntervalSec": 2,
-    "defaultSaveDir": str((APP_ROOT / "notes").resolve()),
+    "defaultSaveDir": str(DEFAULT_NOTES_DIR.resolve()),
     "backupCopyDir": "",
     "enableStatusBar": True,
     "enableEditorToolbar": True,
@@ -147,13 +158,17 @@ DEFAULT_SESSION_STATE: dict[str, Any] = {
 
 
 def get_public_default_workspaces() -> list[dict[str, Any]]:
-    """开箱即用的跨平台通用默认工作区（零硬编码个人/公司隐私路径）。"""
+    """开箱即用的跨平台通用默认工作区（零硬编码个人/公司隐私路径；macOS 自动落可写用户目录）。"""
     home = Path.home()
     docs = home / "Documents"
-    notes = APP_ROOT / "notes"
-    notes.mkdir(parents=True, exist_ok=True)
+    notes = DEFAULT_NOTES_DIR
+    try:
+        notes.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        notes = DATA_DIR / "notes"
+        notes.mkdir(parents=True, exist_ok=True)
     items = [
-        {"id": "notes", "name": "我的笔记", "subtitle": "DeskMD/notes", "path": str(notes.resolve()), "badge": "默认"},
+        {"id": "notes", "name": "我的笔记", "subtitle": notes.name, "path": str(notes.resolve()), "badge": "默认"},
     ]
     if EXAMPLES_DIR.exists():
         items.append({"id": "examples", "name": "示例文档", "subtitle": "Examples", "path": str(EXAMPLES_DIR.resolve()), "badge": "演示"})
@@ -489,7 +504,7 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/health":
-                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.7.0", "time": time.time()})
+                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.7.1", "time": time.time()})
                 return
 
             if route == "/api/workspaces":
@@ -773,7 +788,7 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 """当未打开文件直接写作时，自动落盘到指定的 defaultSaveDir。"""
                 cfg = load_config()
                 content = str(body.get("content") or "")
-                save_dir_str = str(cfg.get("ui_settings", {}).get("defaultSaveDir") or (APP_ROOT / "notes")).strip()
+                save_dir_str = str(cfg.get("ui_settings", {}).get("defaultSaveDir") or DEFAULT_NOTES_DIR).strip()
                 save_dir = Path(save_dir_str).resolve()
                 save_dir.mkdir(parents=True, exist_ok=True)
                 # 尝试用首行 H1 做文件名

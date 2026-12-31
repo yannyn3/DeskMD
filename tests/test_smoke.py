@@ -75,7 +75,7 @@ def run_all() -> None:
     orig_cfg = load_config()
     try:
         code, payload, _ = http_req("GET", "/api/health")
-        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.7.0"
+        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.7.1"
 
         code, html, _ = http_req("GET", "/")
         assert code == 200 and "DeskMD" in html
