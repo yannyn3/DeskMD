@@ -96,6 +96,9 @@
       </div>
     </header>
 
+    <!-- 单窗口多文档标签栏（单文件模式或仅 1 篇时自动隐藏保持极简） -->
+    <div id="tabs-bar" class="tabs-bar" hidden></div>
+
     <!-- 公众号排版专属皮肤工具栏 -->
     <div id="publish-bar" class="publish-bar" hidden>
       <div class="publish-bar-left">
@@ -335,20 +338,40 @@
         <!-- Tab 1: 外观与阅读 -->
         <div class="settings-pane" data-spane="appearance">
           <div class="settings-section">
-            <div class="setting-row-inline">
-              <div>
-                <div class="switch-title">界面主题</div>
-                <div class="switch-desc">温润纸感浅色或深邃夜读模式</div>
-              </div>
-              <div class="segmented segmented-sm">
-                <button class="seg-btn" id="set-theme-light">浅色纸感</button>
-                <button class="seg-btn" id="set-theme-dark">深邃夜读</button>
-              </div>
+            <div class="settings-section-title">全界面主题风格（6 套精选，实时生效并持久保存）</div>
+            <div class="theme-grid" id="theme-grid">
+              <button class="theme-card" data-themeopt="light">
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#f7f6f2 50%,#2563eb 50%)"></span>
+                <span>温润纸感</span>
+              </button>
+              <button class="theme-card" data-themeopt="sepia">
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#f4ecd8 50%,#a16207 50%)"></span>
+                <span>护眼羊皮纸</span>
+              </button>
+              <button class="theme-card" data-themeopt="mint">
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#eef6f1 50%,#15803d 50%)"></span>
+                <span>青岚护眼绿</span>
+              </button>
+              <button class="theme-card" data-themeopt="dark">
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#0d0f14 50%,#60a5fa 50%)"></span>
+                <span>深邃夜读</span>
+              </button>
+              <button class="theme-card" data-themeopt="nord">
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#2e3440 50%,#88c0d0 50%)"></span>
+                <span>北欧冷灰</span>
+              </button>
+              <button class="theme-card" data-themeopt="dracula">
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#191622 50%,#a78bfa 50%)"></span>
+                <span>午夜紫罗兰</span>
+              </button>
             </div>
+          </div>
+
+          <div class="settings-section">
             <div class="setting-row-inline">
               <div>
                 <div class="switch-title">打开工作台默认视图</div>
-                <div class="switch-desc">若平时以看文档为主，推荐选「阅读预览」</div>
+                <div class="switch-desc">若无上次记忆时生效（日常会严格保持你上次调整好的视图）</div>
               </div>
               <div class="segmented segmented-sm">
                 <button class="seg-btn" data-defview="read">阅读预览</button>
@@ -404,6 +427,16 @@
 
           <div class="settings-section">
             <div class="settings-section-title">效率与交互增强（全开关可控）</div>
+            <div class="setting-row-inline">
+              <div>
+                <div class="switch-title">单窗口多文件打开方式</div>
+                <div class="switch-desc">全部都在同一个窗口内打开，杜绝多窗口与卡死</div>
+              </div>
+              <div class="segmented segmented-sm">
+                <button class="seg-btn active" data-multimode="tabs">多标签页</button>
+                <button class="seg-btn" data-multimode="single">单文件覆盖</button>
+              </div>
+            </div>
             <label class="switch-row">
               <div><div class="switch-title">编辑 ↔ 预览双向同步滚动</div><div class="switch-desc">滚动左侧 Markdown 时，右侧预览精准跟随对应段落</div></div>
               <input type="checkbox" id="opt-sync-scroll" class="toggle-switch" checked />
@@ -507,6 +540,16 @@
         <button id="btn-done-settings" class="btn btn-primary btn-sm">完成</button>
       </div>
     </div>
+  </div>
+
+  <!-- 文件右键快捷菜单（打开 / 定位文件夹路径 / 复制路径 / 关闭标签） -->
+  <div id="file-context-menu" class="context-menu" hidden>
+    <button data-ctx="open">打开文档</button>
+    <button data-ctx="reveal">打开所在文件夹（定位路径）</button>
+    <div class="dropdown-sep"></div>
+    <button data-ctx="copy-path">复制完整路径</button>
+    <button data-ctx="copy-name">复制文件名</button>
+    <button id="ctx-close-tab" data-ctx="close-tab" hidden>关闭此标签页</button>
   </div>
 
   <!-- Toast 轻提示 -->

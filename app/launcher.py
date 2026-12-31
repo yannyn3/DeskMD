@@ -1,7 +1,9 @@
-"""DeskMD 极速低内存独立桌面启动器（纯标准库 HTTP 服务 + pywebview 无边框窗口）。"""
+"""DeskMD 极速低内存独立桌面启动器（OS 级单实例互斥防卡死 + 零死锁置顶 + pywebview 无边框窗口）。"""
 from __future__ import annotations
 
 import argparse
+import ctypes
+import json
 import os
 import socket
 import subprocess
@@ -9,6 +11,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
@@ -27,13 +30,77 @@ PROFILE_DIR = APP_ROOT / "data" / "desktop_window_profile"
 ICON_ICO = BUNDLE_ROOT / "web" / "icon.ico"
 (APP_ROOT / "data").mkdir(parents=True, exist_ok=True)
 
+_MUTEX_HANDLE = None
+
+
+def acquire_single_instance_mutex() -> bool:
+    """Windows OS 级单实例互斥锁：彻底防止快速双击多个 .md 弹出多窗口导致 WebView2 卡死。"""
+    global _MUTEX_HANDLE
+    if os.name != "nt":
+        return not is_server_running()
+    kernel32 = ctypes.windll.kernel32
+    ERROR_ALREADY_EXISTS = 183
+    handle = kernel32.CreateMutexW(None, False, "Local\\DeskMD_SingleInstance_Mutex_V2")
+    last_err = kernel32.GetLastError()
+    if last_err == ERROR_ALREADY_EXISTS:
+        if handle:
+            kernel32.CloseHandle(handle)
+        return False
+    _MUTEX_HANDLE = handle
+    return True
+
+
+def bring_existing_window_to_front() -> None:
+    """纯线程安全 Win32 API 唤醒并置顶现有 DeskMD 窗口（不跨线程碰 WinForms，彻底杜绝卡死）。"""
+    if os.name != "nt":
+        return
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, "DeskMD")
+        if hwnd:
+            SW_RESTORE = 9
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            else:
+                user32.ShowWindow(hwnd, 5)  # SW_SHOW
+            user32.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
 
 def is_server_running() -> bool:
     try:
-        with socket.create_connection((HOST, PORT), timeout=0.35):
+        with socket.create_connection((HOST, PORT), timeout=0.3):
             return True
     except OSError:
         return False
+
+
+def send_single_instance_open(quick_file: str | None) -> bool:
+    """向已运行的 DeskMD 实例发送打开请求（最多等待主实例就绪 4 秒），发完直接退出。"""
+    for _ in range(40):
+        if is_server_running():
+            break
+        time.sleep(0.1)
+
+    payload = json.dumps({
+        "file": str(Path(quick_file).resolve()) if quick_file else "",
+        "mode": "quick" if quick_file else "focus",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{BASE_URL}/api/open-request",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2.0) as r:
+            if r.status == 200:
+                bring_existing_window_to_front()
+                return True
+    except Exception:
+        pass
+    return False
 
 
 def find_edge_or_chrome() -> str | None:
@@ -97,33 +164,12 @@ def start_stdlib_server() -> threading.Thread:
     return t
 
 
-def send_single_instance_open(quick_file: str | None) -> bool:
-    """若已有 DeskMD 实例在运行，直接发本地 1ms 通知瞬开该文件并置顶窗口，免去重复冷启动！"""
-    import json
-    import urllib.request
-
-    payload = json.dumps({"file": str(Path(quick_file).resolve()) if quick_file else "", "mode": "quick" if quick_file else "full"}).encode("utf-8")
-    req = urllib.request.Request(
-        f"{BASE_URL}/api/open-request",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=1.2) as r:
-            return r.status == 200
-    except Exception:
-        return False
-
-
 def launch_frameless_webview(url: str, quick: bool = False) -> bool:
     try:
         import webview
     except ImportError:
         return False
 
-    # 关键修复：只允许直接点击带 .pywebview-drag-region 的空白拖拽区触发窗口拖动，
-    # 绝不拦截/吞掉顶栏上任何按钮的点击事件！
     webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
 
     class WindowApi:
@@ -169,26 +215,9 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
     )
     api.bind(win)
 
-    # 注册单实例回调：收到右键/双击新文件请求时，立刻唤醒窗口并前置，JS 侧毫秒级切换预览
+    # 线程安全唤醒回调：仅通过 Win32 API 置顶，绝不跨线程调用 WinForms/evaluate_js，杜绝死锁卡死！
     from app.server import set_open_callback
-    import json as _json
-
-    def on_external_open(fpath: str, mode: str) -> None:
-        try:
-            win.restore()
-            win.show()
-            win.on_top = True
-            time.sleep(0.08)
-            win.on_top = False
-        except Exception:
-            pass
-        try:
-            js = f"window.__deskmdExternalOpen && window.__deskmdExternalOpen({_json.dumps(fpath)}, {_json.dumps(mode)});"
-            win.evaluate_js(js)
-        except Exception:
-            pass
-
-    set_open_callback(on_external_open)
+    set_open_callback(lambda _fpath, _mode: bring_existing_window_to_front())
 
     start_kwargs: dict = {"private_mode": False, "storage_path": str(PROFILE_DIR)}
     if os.name == "nt":
@@ -215,12 +244,15 @@ def main() -> int:
         create_server(HOST, PORT).serve_forever()
         return 0
 
-    # 若已有实例运行：毫秒级通知现有窗口瞬开目标文件并置顶，不再重复拉起进程！
+    # OS 级互斥锁：已有实例正在启动或运行时，直接通知已有唯一窗口打开文件并退出！
+    if not acquire_single_instance_mutex():
+        send_single_instance_open(quick_file)
+        return 0
+
     if is_server_running():
         if send_single_instance_open(quick_file):
             return 0
 
-    started_here = True
     start_stdlib_server()
     for _ in range(30):
         if is_server_running():
@@ -234,7 +266,7 @@ def main() -> int:
     fallback_url = build_url(quick_file, frameless=False)
     start_ts = time.time()
     proc = launch_browser_fallback(fallback_url, quick=bool(quick_file))
-    if proc is not None and started_here:
+    if proc is not None:
         proc.wait()
         if time.time() - start_ts < 3.0:
             while True:

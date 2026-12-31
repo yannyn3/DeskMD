@@ -48,9 +48,8 @@ def main() -> None:
         shots = [
             (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'light', 'demo_spotlight': '1'})}", OUT_DIR / "hero-light.png", "1440,900"),
             (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'dark', 'demo_spotlight': '1'})}", OUT_DIR / "hero-dark.png", "1440,900"),
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'light', 'view': 'write', 'zen': '1'})}", OUT_DIR / "write-zen.png", "1440,900"),
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'light', 'open_settings': '1', 'stab': 'features'})}", OUT_DIR / "settings-features.png", "1280,840"),
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'dark', 'open_settings': '1', 'stab': 'shortcuts'})}", OUT_DIR / "settings-shortcuts-dark.png", "1280,840"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'sepia', 'open_settings': '1', 'stab': 'appearance'})}", OUT_DIR / "themes-sepia.png", "1280,840"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'nord', 'demo_spotlight': '1'})}", OUT_DIR / "theme-nord.png", "1440,900"),
         ]
         for url, out_path, size in shots:
             cmd = [

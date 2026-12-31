@@ -39,7 +39,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA_DIR / "config.json"
 
 # 单实例瞬开回调与待打开队列（右键/双击 .md 时 < 80ms 瞬切渲染预览）
-_RUNTIME: dict[str, Any] = {"open_cb": None, "pending_open": None}
+_RUNTIME: dict[str, Any] = {"open_cb": None, "pending_queue": []}
 
 
 def set_open_callback(cb) -> None:
@@ -82,6 +82,7 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableXhsSkin": True,
     "enableWechatCopyBtn": True,
     "enableTxtFiles": True,
+    "multiFileMode": "tabs",
     "enableSyncScroll": True,
     "enableLiveSpotlight": True,
     "enableAutoSave": True,
@@ -103,6 +104,7 @@ DEFAULT_SESSION_STATE: dict[str, Any] = {
     "theme": "light",
     "lastWorkspacePath": "",
     "lastFilePath": "",
+    "openTabs": [],
     "lastView": "split",
     "lastSkin": "business-blue",
     "lastCanvasWidth": "desktop",
@@ -551,9 +553,9 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/open-poll":
-                item = _RUNTIME["pending_open"]
-                _RUNTIME["pending_open"] = None
-                self._send_json({"request": item})
+                q = list(_RUNTIME["pending_queue"])
+                _RUNTIME["pending_queue"].clear()
+                self._send_json({"requests": q})
                 return
 
             if route == "/api/settings":
@@ -869,7 +871,9 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 mode = str(body.get("mode", "quick"))
                 if fpath and Path(fpath).exists():
                     fpath = register_external_file(fpath)
-                _RUNTIME["pending_open"] = {"file": fpath, "mode": mode, "ts": time.time()}
+                _RUNTIME["pending_queue"].append({"file": fpath, "mode": mode, "ts": time.time()})
+                if len(_RUNTIME["pending_queue"]) > 20:
+                    _RUNTIME["pending_queue"] = _RUNTIME["pending_queue"][-20:]
                 cb = _RUNTIME.get("open_cb")
                 if callable(cb):
                     try:

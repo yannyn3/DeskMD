@@ -37,6 +37,8 @@
     activeWorkspace: null,
     recentFiles: [],
     currentFile: null,
+    openTabs: [],
+    contextTarget: null,
     originalContent: "",
     dirty: false,
     view: "split",
@@ -51,6 +53,7 @@
       enableXhsSkin: true,
       enableWechatCopyBtn: true,
       enableTxtFiles: true,
+      multiFileMode: "tabs",
       enableSyncScroll: true,
       enableLiveSpotlight: true,
       enableAutoSave: true,
@@ -132,21 +135,36 @@
     return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  // ==================== 主题、字体与设置应用 ====================
+  // ==================== 6 套主题、统一工作台布局保持与视图管理 ====================
+  const DARK_THEMES = new Set(["dark", "nord", "dracula"]);
+  const THEME_ORDER = ["light", "sepia", "mint", "dark", "nord", "dracula"];
+  const THEME_NAMES = { light: "温润纸感", sepia: "护眼羊皮纸", mint: "青岚护眼绿", dark: "深邃夜读", nord: "北欧冷灰", dracula: "午夜紫罗兰" };
+
   function setTheme(theme, persist = true) {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("deskmd_theme", theme);
-    $("theme-icon-moon").hidden = theme === "dark";
-    $("theme-icon-sun").hidden = theme !== "dark";
-    $("set-theme-light").classList.toggle("active", theme !== "dark");
-    $("set-theme-dark").classList.toggle("active", theme === "dark");
-    if (persist) scheduleSaveSession({ theme });
+    const valid = THEME_ORDER.includes(theme) ? theme : "light";
+    const isDark = DARK_THEMES.has(valid);
+    document.documentElement.setAttribute("data-theme", valid);
+    document.documentElement.setAttribute("data-dark", isDark ? "1" : "0");
+    localStorage.setItem("deskmd_theme", valid);
+    $("theme-icon-moon").hidden = isDark;
+    $("theme-icon-sun").hidden = !isDark;
+    document.querySelectorAll("[data-themeopt]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.themeopt === valid);
+    });
+    if (persist) scheduleSaveSession({ theme: valid });
     if (window.mermaid) {
       try {
-        window.mermaid.initialize({ startOnLoad: false, theme: theme === "dark" ? "dark" : "default" });
+        window.mermaid.initialize({ startOnLoad: false, theme: isDark ? "dark" : "default" });
         renderPreview();
       } catch (_) {}
     }
+  }
+
+  function syncZenBadge() {
+    const bothCollapsed = $("sidebar-left").classList.contains("collapsed") && $("sidebar-right").classList.contains("collapsed");
+    state.zenMode = bothCollapsed;
+    elApp.classList.toggle("zen-mode", bothCollapsed);
+    $("stat-zen-pill").classList.toggle("active", bothCollapsed);
   }
 
   function setView(view, persist = true) {
@@ -186,10 +204,27 @@
   }
 
   function setZenMode(enabled, persist = true) {
-    state.zenMode = enabled;
-    elApp.classList.toggle("zen-mode", enabled);
-    $("stat-zen-pill").classList.toggle("active", enabled);
-    if (persist) scheduleSaveSession({ zenMode: enabled });
+    $("sidebar-left").classList.toggle("collapsed", enabled);
+    $("sidebar-right").classList.toggle("collapsed", enabled);
+    syncZenBadge();
+    if (persist && !state.quickMode) {
+      scheduleSaveSession({ sidebarCollapsed: enabled, tocCollapsed: enabled, zenMode: enabled });
+    }
+  }
+
+  function applySavedWorkbenchLayout() {
+    const sess = state.sessionState || {};
+    if (sess.lastSkin) setSkin(sess.lastSkin, false);
+    if (sess.lastCanvasWidth) setCanvasWidth(sess.lastCanvasWidth, false);
+    if (sess.splitRatio && sess.splitRatio >= 0.25 && sess.splitRatio <= 0.75) {
+      $("editor-pane").style.flex = String(sess.splitRatio);
+      $("preview-pane").style.flex = String(1 - sess.splitRatio);
+    }
+    $("sidebar-left").classList.toggle("collapsed", Boolean(sess.sidebarCollapsed));
+    $("sidebar-right").classList.toggle("collapsed", Boolean(sess.tocCollapsed));
+    syncZenBadge();
+    setView(sess.lastView || state.uiSettings.defaultView || "split", false);
+    renderTabsBar();
   }
 
   let sessionSaveTimer = null;
@@ -199,7 +234,7 @@
     clearTimeout(sessionSaveTimer);
     sessionSaveTimer = setTimeout(() => {
       api("/api/session", { method: "POST", body: JSON.stringify(state.sessionState) }).catch(() => {});
-    }, 450);
+    }, 400);
   }
 
   function enterQuickMode(enabled) {
@@ -208,11 +243,11 @@
     $("btn-expand-full").hidden = !enabled;
     $("btn-toggle-sidebar").hidden = enabled;
     if (enabled) {
-      setView("read");
+      setView("read", false);
       $("sidebar-right").classList.add("collapsed");
+      $("tabs-bar").hidden = true;
     } else {
-      setView(state.uiSettings.defaultView || "split");
-      $("sidebar-right").classList.remove("collapsed");
+      applySavedWorkbenchLayout();
     }
   }
 
@@ -278,6 +313,14 @@
       const el = $(id);
       if (el) el.checked = !!u[key];
     });
+
+    document.querySelectorAll("[data-multimode]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.multimode === (u.multiFileMode || "tabs"));
+    });
+    if (u.multiFileMode === "single" && state.openTabs.length > 1 && state.currentFile) {
+      state.openTabs = state.openTabs.filter((t) => normPath(t.path) === normPath(state.currentFile.path));
+    }
+    renderTabsBar();
 
     // 同步自动保存路径与间隔
     $("opt-default-savedir").value = u.defaultSaveDir || "";
@@ -377,12 +420,11 @@
       const order = ["read", "split", "write"];
       const next = order[(order.indexOf(state.view) + 1) % order.length];
       setView(next);
-    } else if (action === "toggleSidebar") $("sidebar-left").classList.toggle("collapsed");
-    else if (action === "toggleToc") $("sidebar-right").classList.toggle("collapsed");
+    } else if (action === "toggleSidebar") $("btn-toggle-sidebar").click();
+    else if (action === "toggleToc") $("btn-toggle-toc").click();
     else if (action === "toggleZen") setZenMode(!state.zenMode);
-    else if (action === "toggleTheme") {
-      setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    } else if (action === "copyWechat") $("btn-copy-wechat").click();
+    else if (action === "toggleTheme") $("btn-toggle-theme").click();
+    else if (action === "copyWechat") $("btn-copy-wechat").click();
     else if (action === "newFile") $("btn-new-file").click();
     else if (action === "openSettings") $("btn-open-settings").click();
     else if (action === "insertTable") openTableEditor(-1);
@@ -512,6 +554,7 @@
       row.title = rf.path;
       row.innerHTML = `<span class="tree-label" style="display:flex;align-items:center;gap:6px">${SVG_FILE}<span>${escapeHtml(rf.name)}</span></span><span class="recent-parent">${escapeHtml(rf.parent)}</span>`;
       row.onclick = () => openFile(rf.path, true);
+      row.oncontextmenu = (e) => showFileContextMenu(e, { path: rf.path, name: rf.name, isTab: false });
       list.appendChild(row);
     });
   }
@@ -548,6 +591,7 @@
         row.className = "tree-dir-row";
         row.innerHTML = `<span class="tree-caret">▶</span>${SVG_FOLDER}<span class="tree-label">${escapeHtml(node.name)}</span>`;
         row.onclick = () => wrap.classList.toggle("open");
+        row.oncontextmenu = (e) => showFileContextMenu(e, { path: node.path, name: node.name, isDir: true, isTab: false });
         const children = document.createElement("div");
         children.className = "tree-children";
         renderTreeNodes(node.children || [], children, depth + 1);
@@ -561,6 +605,7 @@
         row.title = node.rel;
         row.innerHTML = `${SVG_FILE}<span class="tree-label">${escapeHtml(node.name)}</span>`;
         row.onclick = () => openFile(node.path);
+        row.oncontextmenu = (e) => showFileContextMenu(e, { path: node.path, name: node.name, isTab: false });
         container.appendChild(row);
       }
     });
@@ -602,8 +647,158 @@
     }, ms);
   }
 
+  // ==================== 单窗口多标签页 & 右键文件菜单 ====================
+  function normPath(p) {
+    return String(p || "").replace(/\\/g, "/").toLowerCase();
+  }
+
+  function syncActiveTabBuffer() {
+    if (!state.currentFile) return;
+    const t = state.openTabs.find((x) => normPath(x.path) === normPath(state.currentFile.path));
+    if (t) {
+      t.content = elEditor.value;
+      t.originalContent = state.originalContent;
+      t.dirty = state.dirty;
+    }
+  }
+
+  function persistTabsList() {
+    scheduleSaveSession({ openTabs: state.openTabs.map((t) => t.path).slice(0, 15) });
+  }
+
+  function renderTabsBar() {
+    const bar = $("tabs-bar");
+    if (!bar) return;
+    const isSingle = (state.uiSettings.multiFileMode || "tabs") === "single";
+    if (state.quickMode || isSingle || state.openTabs.length <= 1) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    bar.innerHTML = "";
+    state.openTabs.forEach((tab) => {
+      const active = state.currentFile && normPath(state.currentFile.path) === normPath(tab.path);
+      const el = document.createElement("div");
+      el.className = "tab-item" + (active ? " active" : "");
+      el.title = tab.path;
+      el.innerHTML = `${tab.dirty ? '<span class="tab-dirty"></span>' : ""}<span class="tab-title">${escapeHtml(tab.name)}</span>`;
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "tab-close";
+      closeBtn.textContent = "×";
+      closeBtn.title = "关闭标签";
+      closeBtn.onclick = (e) => { e.stopPropagation(); closeTab(tab.path); };
+      el.appendChild(closeBtn);
+      el.onclick = () => switchToTab(tab.path);
+      el.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab.path); } };
+      el.oncontextmenu = (e) => showFileContextMenu(e, { path: tab.path, name: tab.name, isTab: true });
+      bar.appendChild(el);
+    });
+  }
+
+  async function switchToTab(filePath) {
+    if (state.currentFile && normPath(state.currentFile.path) === normPath(filePath)) return;
+    syncActiveTabBuffer();
+    if (state.dirty && state.currentFile && state.uiSettings.enableAutoSave) {
+      await saveCurrentFile(true);
+    }
+    const tab = state.openTabs.find((t) => normPath(t.path) === normPath(filePath));
+    if (!tab) return openFile(filePath, true);
+    state.currentFile = { path: tab.path, name: tab.name, dir: tab.dir, content: tab.content };
+    state.originalContent = tab.originalContent;
+    state.dirty = tab.dirty;
+    elEditor.value = tab.content;
+    elBreadcrumb.textContent = tab.name;
+    elBreadcrumb.title = tab.path;
+    updateSaveBadge();
+    highlightActiveTreeFile();
+    renderTabsBar();
+    scheduleSaveSession({ lastFilePath: tab.path });
+    await renderPreview();
+  }
+
+  async function closeTab(filePath) {
+    const idx = state.openTabs.findIndex((t) => normPath(t.path) === normPath(filePath));
+    if (idx < 0) return;
+    const closing = state.openTabs[idx];
+    if (closing.dirty && state.currentFile && normPath(state.currentFile.path) === normPath(filePath)) {
+      await saveCurrentFile(true);
+    }
+    state.openTabs.splice(idx, 1);
+    persistTabsList();
+    if (state.currentFile && normPath(state.currentFile.path) === normPath(filePath)) {
+      if (state.openTabs.length) {
+        const next = state.openTabs[Math.max(0, idx - 1)];
+        await switchToTab(next.path);
+      } else {
+        state.currentFile = null;
+        state.originalContent = "";
+        state.dirty = false;
+        elEditor.value = "";
+        elBreadcrumb.textContent = "未打开文件";
+        updateSaveBadge();
+        renderTabsBar();
+      }
+    } else {
+      renderTabsBar();
+    }
+  }
+
+  function showFileContextMenu(e, target) {
+    e.preventDefault();
+    e.stopPropagation();
+    state.contextTarget = target;
+    const menu = $("file-context-menu");
+    $("ctx-close-tab").hidden = !target.isTab;
+    menu.querySelector('[data-ctx="open"]').hidden = Boolean(target.isDir);
+    menu.hidden = false;
+    const x = Math.min(e.clientX, window.innerWidth - 205);
+    const y = Math.min(e.clientY, window.innerHeight - 180);
+    menu.style.left = `${Math.max(8, x)}px`;
+    menu.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function hideFileContextMenu() {
+    $("file-context-menu").hidden = true;
+  }
+
+  $("file-context-menu").querySelectorAll("button").forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const t = state.contextTarget;
+      hideFileContextMenu();
+      if (!t) return;
+      const act = btn.dataset.ctx;
+      if (act === "open") {
+        await openFile(t.path, true);
+      } else if (act === "reveal") {
+        try {
+          await api("/api/reveal", { method: "POST", body: JSON.stringify({ path: t.path }) });
+        } catch (err) {
+          showToast(`定位失败：${err.message}`);
+        }
+      } else if (act === "copy-path") {
+        try { await navigator.clipboard.writeText(t.path); showToast("已复制完整路径"); } catch (_) {}
+      } else if (act === "copy-name") {
+        try { await navigator.clipboard.writeText(t.name); showToast("已复制文件名"); } catch (_) {}
+      } else if (act === "close-tab") {
+        await closeTab(t.path);
+      }
+    };
+  });
+
+  elBreadcrumb.oncontextmenu = (e) => {
+    if (state.currentFile) showFileContextMenu(e, { path: state.currentFile.path, name: state.currentFile.name, isTab: false });
+  };
+
   async function openFile(filePath, register = false) {
+    syncActiveTabBuffer();
     if (state.dirty && state.currentFile) await saveCurrentFile(true);
+
+    const existing = state.openTabs.find((t) => normPath(t.path) === normPath(filePath));
+    if (existing && (state.uiSettings.multiFileMode || "tabs") === "tabs") {
+      return switchToTab(existing.path);
+    }
+
     try {
       const data = await api(`/api/file?path=${encodeURIComponent(filePath)}&register=${register ? "true" : "false"}`);
       state.currentFile = data;
@@ -613,8 +808,18 @@
       elBreadcrumb.textContent = data.name;
       elBreadcrumb.title = data.path;
       document.title = "DeskMD";
+
+      const tabEntry = { path: data.path, name: data.name, dir: data.dir, content: data.content, originalContent: data.content, dirty: false };
+      if ((state.uiSettings.multiFileMode || "tabs") === "single") {
+        state.openTabs = [tabEntry];
+      } else {
+        state.openTabs = state.openTabs.filter((t) => normPath(t.path) !== normPath(data.path));
+        state.openTabs.push(tabEntry);
+      }
+      persistTabsList();
       updateSaveBadge();
       highlightActiveTreeFile();
+      renderTabsBar();
       updateCursorStats();
       scheduleSaveSession({ lastFilePath: data.path });
       await renderPreview();
@@ -1326,7 +1531,9 @@
   let renderTimer = null;
   function onEditorChanged() {
     state.dirty = elEditor.value !== state.originalContent;
+    syncActiveTabBuffer();
     updateSaveBadge();
+    renderTabsBar();
     scheduleAutoSave();
     clearTimeout(renderTimer);
     renderTimer = setTimeout(renderPreview, 110);
@@ -1485,13 +1692,20 @@
 
   $("btn-toggle-sidebar").onclick = () => {
     const collapsed = $("sidebar-left").classList.toggle("collapsed");
-    scheduleSaveSession({ sidebarCollapsed: collapsed });
+    syncZenBadge();
+    scheduleSaveSession({ sidebarCollapsed: collapsed, zenMode: state.zenMode });
   };
   $("btn-toggle-toc").onclick = () => {
     const collapsed = $("sidebar-right").classList.toggle("collapsed");
-    scheduleSaveSession({ tocCollapsed: collapsed });
+    syncZenBadge();
+    scheduleSaveSession({ tocCollapsed: collapsed, zenMode: state.zenMode });
   };
-  $("btn-toggle-theme").onclick = () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  $("btn-toggle-theme").onclick = () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
+    setTheme(next);
+    showToast(`已切换主题：${THEME_NAMES[next] || next}`);
+  };
   $("btn-expand-full").onclick = () => enterQuickMode(false);
   $("btn-save").onclick = () => saveCurrentFile(false);
   $("btn-clean-format").onclick = () => runCleanAndUnslop();
@@ -1546,9 +1760,16 @@
     $("settings-modal").hidden = true;
   };
 
-  // 设置项绑定
-  $("set-theme-light").onclick = () => setTheme("light");
-  $("set-theme-dark").onclick = () => setTheme("dark");
+  // 设置项绑定（6 套全界面主题 + 多文件模式 + 字体/字号/行距）
+  document.querySelectorAll("[data-themeopt]").forEach((b) => {
+    b.onclick = () => {
+      setTheme(b.dataset.themeopt);
+      showToast(`已切换主题：${THEME_NAMES[b.dataset.themeopt] || b.dataset.themeopt}`);
+    };
+  });
+  document.querySelectorAll("[data-multimode]").forEach((b) => {
+    b.onclick = () => saveUiSettings({ multiFileMode: b.dataset.multimode });
+  });
   document.querySelectorAll("[data-defview]").forEach((b) => {
     b.onclick = () => saveUiSettings({ defaultView: b.dataset.defview });
   });
@@ -1679,6 +1900,7 @@
   const expMenu = $("export-dropdown");
   const closeAllMenus = () => {
     expMenu.hidden = true;
+    hideFileContextMenu();
     document.querySelectorAll(".tb-menu").forEach((m) => { m.hidden = true; });
   };
   $("btn-export-menu").onclick = (e) => {
@@ -1834,12 +2056,6 @@
     const sess = state.sessionState || {};
     const initialTheme = themeOverride || sess.theme || localStorage.getItem("deskmd_theme") || "light";
     setTheme(initialTheme, false);
-    if (sess.lastSkin) setSkin(sess.lastSkin, false);
-    if (sess.lastCanvasWidth) setCanvasWidth(sess.lastCanvasWidth, false);
-    if (sess.splitRatio && sess.splitRatio >= 0.25 && sess.splitRatio <= 0.75) {
-      $("editor-pane").style.flex = String(sess.splitRatio);
-      $("preview-pane").style.flex = String(1 - sess.splitRatio);
-    }
 
     await loadWorkspaces(sess.lastWorkspacePath || null);
 
@@ -1847,12 +2063,18 @@
       enterQuickMode(true);
       await openFile(fileParam, true);
     } else {
-      if (sess.sidebarCollapsed) $("sidebar-left").classList.add("collapsed");
-      if (sess.tocCollapsed) $("sidebar-right").classList.add("collapsed");
-      if (sess.zenMode) setZenMode(true, false);
-      setView(sess.lastView || state.uiSettings.defaultView || "split", false);
+      applySavedWorkbenchLayout();
 
-      const targetFile = fileParam || sess.lastFilePath || (state.recentFiles[0] && state.recentFiles[0].path);
+      if ((state.uiSettings.multiFileMode || "tabs") === "tabs" && Array.isArray(sess.openTabs) && sess.openTabs.length) {
+        for (const tp of sess.openTabs.slice(0, 12)) {
+          try {
+            const d = await api(`/api/file?path=${encodeURIComponent(tp)}&register=false`);
+            state.openTabs.push({ path: d.path, name: d.name, dir: d.dir, content: d.content, originalContent: d.content, dirty: false });
+          } catch (_) {}
+        }
+      }
+
+      const targetFile = fileParam || sess.lastFilePath || (state.openTabs[0] && state.openTabs[0].path) || (state.recentFiles[0] && state.recentFiles[0].path);
       if (targetFile) {
         await openFile(targetFile, true);
         if (!fileParam) {
@@ -1862,6 +2084,7 @@
           }, 150);
         }
       }
+      renderTabsBar();
     }
 
     if (params.get("view")) {
@@ -1881,6 +2104,20 @@
     if (params.get("demo_spotlight") === "1") {
       setTimeout(() => spotlightByLine(5, false), 450);
     }
+
+    // 轻量级单实例队列轮询（零跨线程死锁，双击/右键打开多个 .md 全在当前窗口丝滑切换！）
+    setInterval(async () => {
+      try {
+        const r = await api("/api/open-poll");
+        const reqs = (r && r.requests) || [];
+        for (const item of reqs) {
+          if (item && item.file) {
+            await openFile(item.file, true);
+            showToast(`已打开：${item.file.split(/[\\/]/).pop()}`);
+          }
+        }
+      } catch (_) {}
+    }, 450);
   }
 
   window.addEventListener("beforeunload", () => {
