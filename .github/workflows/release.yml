@@ -24,7 +24,7 @@ jobs:
       - name: Package Windows Portable ZIP
         shell: pwsh
         run: |
-          $ver = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { 'v2.5.0' }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { 'v2.7.0' }
           Compress-Archive -Path "dist/DeskMD/*" -DestinationPath "DeskMD-$ver-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
@@ -32,7 +32,15 @@ jobs:
           path: DeskMD-*-Windows-x64.zip
 
   build-macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            arch: arm64-AppleSilicon-M1
+          - runner: macos-13
+            arch: x64-Intel
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -51,17 +59,19 @@ jobs:
             fi
           done
           iconutil -c icns DeskMD.iconset -o web/icon.icns
-      - name: Build macOS DeskMD.app
-        run: pyinstaller DeskMD.spec --noconfirm
+      - name: Build macOS DeskMD.app (${{ matrix.arch }})
+        run: |
+          uname -m
+          pyinstaller DeskMD.spec --noconfirm
       - name: Package macOS ZIP
         run: |
-          VER="${GITHUB_REF_NAME:-v2.5.0}"
-          if [[ "$VER" != v* ]]; then VER="v2.5.0"; fi
-          cd dist && zip -qry "../DeskMD-${VER}-macOS.zip" DeskMD.app
+          VER="${GITHUB_REF_NAME:-v2.7.0}"
+          if [[ "$VER" != v* ]]; then VER="v2.7.0"; fi
+          cd dist && zip -qry "../DeskMD-${VER}-macOS-${{ matrix.arch }}.zip" DeskMD.app
       - uses: actions/upload-artifact@v4
         with:
-          name: DeskMD-macOS
-          path: DeskMD-*-macOS.zip
+          name: DeskMD-macOS-${{ matrix.arch }}
+          path: DeskMD-*-macOS-*.zip
 
   publish-release:
     needs: [build-windows, build-macos]

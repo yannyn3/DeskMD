@@ -20,7 +20,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=[],
     datas=datas,
-    hiddenimports=["app.server", "app.win_integration"],
+    hiddenimports=["app.server", "app.win_integration", "app.win_space_preview"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -64,7 +64,10 @@ if sys.platform == "darwin":
         icon=icon_file,
         bundle_identifier="com.yannyn3.deskmd",
         info_plist={
-            "CFBundleShortVersionString": "2.5.0",
+            "CFBundleShortVersionString": "2.7.0",
+            "CFBundleVersion": "2.7.0",
+            "LSMinimumSystemVersion": "12.0",
+            "NSHighResolutionCapable": True,
             "CFBundleDocumentTypes": [
                 {
                     "CFBundleTypeName": "Markdown Document",

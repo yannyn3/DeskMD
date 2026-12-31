@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.server import create_server, register_external_file
+from app.server import create_server, load_config, register_external_file, save_config
 
 PORT = 18429
 BASE = f"http://127.0.0.1:{PORT}"
@@ -38,10 +38,17 @@ def current_rss_mb() -> float:
             ]
         pmc = PROCESS_MEMORY_COUNTERS()
         pmc.cb = ctypes.sizeof(pmc)
-        h = ctypes.windll.kernel32.GetCurrentProcess()
-        if ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
+        kernel32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
+        h = kernel32.GetCurrentProcess()
+        if psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
             return round(pmc.WorkingSetSize / (1024 * 1024), 1)
     return 0.0
+
+
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def http_req(method: str, path: str, body: dict | None = None) -> tuple[int, dict | str, dict]:
@@ -49,7 +56,7 @@ def http_req(method: str, path: str, body: dict | None = None) -> tuple[int, dic
     headers = {"Content-Type": "application/json"} if body is not None else {}
     req = urllib.request.Request(f"{BASE}{path}", data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with _OPENER.open(req, timeout=8) as resp:
             raw = resp.read()
             ctype = resp.headers.get("Content-Type", "")
             if "application/json" in ctype:
@@ -65,9 +72,10 @@ def run_all() -> None:
     t.start()
     time.sleep(0.1)
 
+    orig_cfg = load_config()
     try:
         code, payload, _ = http_req("GET", "/api/health")
-        assert code == 200 and payload["status"] == "ok"
+        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.7.0"
 
         code, html, _ = http_req("GET", "/")
         assert code == 200 and "DeskMD" in html
@@ -81,16 +89,30 @@ def run_all() -> None:
         code, ws_data, _ = http_req("GET", "/api/workspaces")
         assert code == 200 and len(ws_data["workspaces"]) >= 1
 
-        # 测试会话状态保存 & 读取
-        code, sres, _ = http_req("POST", "/api/session", {"lastView": "split", "splitRatio": 0.48})
+        # 测试会话状态保存 & 读取（含工具抽屉展开状态）
+        code, sres, _ = http_req("POST", "/api/session", {"lastView": "split", "splitRatio": 0.48, "toolboxExpanded": True})
         assert code == 200 and sres["ok"] is True
 
-        # 测试读写保存 + 粘图相对路径 + 异地备份副本
+        # 测试 v2.7 新字体与沉浸写作配置持久化
+        code, ures, _ = http_req("POST", "/api/settings", {"fontFamily": "kai", "applyFontToEditor": True, "enableSlashMenu": True, "enableSmartList": True, "quickOpenAsMini": True})
+        assert code == 200 and ures["ui_settings"]["fontFamily"] == "kai" and ures["ui_settings"]["applyFontToEditor"] is True
+
+        # 测试读写保存 + 粘图相对路径 + 侧栏添加/移除工作区与最近打开（不删磁盘原文件）
         with tempfile.TemporaryDirectory() as td:
-            tmp_md = Path(td) / "smoke.md"
+            tmp_dir = Path(td)
+            tmp_md = tmp_dir / "smoke.md"
             tmp_md.write_text("# 测试\n", encoding="utf-8")
             register_external_file(str(tmp_md))
 
+            # 添加并移除临时工作区
+            code, wadd, _ = http_req("POST", "/api/workspaces", {"path": str(tmp_dir), "name": "临时测试区"})
+            assert code == 200 and any(w["path"] == str(tmp_dir.resolve()) for w in wadd["workspaces"])
+            code, wrm, _ = http_req("POST", "/api/workspaces/remove", {"path": str(tmp_dir)})
+            assert code == 200 and not any(w["path"] == str(tmp_dir.resolve()) for w in wrm["workspaces"])
+            assert tmp_dir.exists() and tmp_md.exists(), "移除侧栏工作区不应删除磁盘文件"
+
+            # 读写与粘图
+            register_external_file(str(tmp_md))
             q_md = urllib.parse.quote(str(tmp_md))
             code, fdata, _ = http_req("GET", f"/api/file?path={q_md}")
             assert code == 200 and "测试" in fdata["content"]
@@ -102,15 +124,21 @@ def run_all() -> None:
             code, ures, _ = http_req("POST", "/api/upload-image", {"md_path": str(tmp_md), "filename": "a.png", "data_url": f"data:image/png;base64,{tiny_png}"})
             assert code == 200 and (Path(td) / ures["rel_path"]).exists()
 
+            # 从最近打开移除，验证磁盘原文件仍完好
+            code, rrm, _ = http_req("POST", "/api/recent/remove", {"path": str(tmp_md)})
+            assert code == 200 and not any(r["path"] == str(tmp_md.resolve()) for r in rrm["recent_files"])
+            assert tmp_md.exists(), "移除最近列表不应删除磁盘文件"
+
         # 防越权 403
         q_hosts = urllib.parse.quote(r"C:\Windows\System32\drivers\etc\hosts")
         code, _, _ = http_req("GET", f"/api/file?path={q_hosts}")
         assert code == 403
 
-        print(f"ALL_V25_TESTS_PASSED | PYTHON_STDLIB_BACKEND_RSS_MB={current_rss_mb()}")
+        print(f"ALL_V27_TESTS_PASSED | PYTHON_STDLIB_BACKEND_RSS_MB={current_rss_mb()}")
     finally:
         srv.shutdown()
         srv.server_close()
+        save_config(orig_cfg)
 
 
 if __name__ == "__main__":

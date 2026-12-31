@@ -9,8 +9,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
+import uuid
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,12 +40,23 @@ DATA_DIR = APP_ROOT / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA_DIR / "config.json"
 
-# 单实例瞬开回调与待打开队列（右键/双击 .md 时 < 80ms 瞬切渲染预览）
+# 单实例瞬开回调与待打开队列（Event 驱动毫秒级推送，彻底告别 450ms 轮询延迟）
+_OPEN_EVENT = threading.Event()
 _RUNTIME: dict[str, Any] = {"open_cb": None, "pending_queue": []}
+_CONFIG_LOCK = threading.RLock()
 
 
 def set_open_callback(cb) -> None:
     _RUNTIME["open_cb"] = cb
+
+
+def enqueue_open_request(fpath: str, mode: str = "quick") -> None:
+    if fpath and Path(fpath).exists():
+        fpath = register_external_file(fpath)
+    _RUNTIME["pending_queue"].append({"file": fpath, "mode": mode, "ts": time.time()})
+    if len(_RUNTIME["pending_queue"]) > 20:
+        _RUNTIME["pending_queue"] = _RUNTIME["pending_queue"][-20:]
+    _OPEN_EVENT.set()
 
 SKIP_DIRS = {
     ".git",
@@ -81,6 +94,11 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableWechatMode": True,
     "enableXhsSkin": True,
     "enableWechatCopyBtn": True,
+    "enableExportMenu": True,
+    "enableQuickPreviewBtn": True,
+    "enableTocBtn": True,
+    "enableWinLockBtn": True,
+    "skipRemoveConfirm": False,
     "enableTxtFiles": True,
     "multiFileMode": "tabs",
     "enableSyncScroll": True,
@@ -93,6 +111,13 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableEditorToolbar": True,
     "enableTypewriter": False,
     "enableUnslopHelper": True,
+    "enableSlashMenu": True,
+    "enableSmartList": True,
+    "applyFontToEditor": False,
+    "quickOpenAsMini": True,
+    "previewEngine": "deskmd",
+    "enableSpacePreview": True,
+    "lockWindowSize": False,
     "defaultView": "split",
     "fontSize": 15.5,
     "lineHeight": 1.82,
@@ -111,6 +136,9 @@ DEFAULT_SESSION_STATE: dict[str, Any] = {
     "sidebarCollapsed": False,
     "tocCollapsed": False,
     "zenMode": False,
+    "toolboxExpanded": False,
+    "windowWidth": 1380,
+    "windowHeight": 880,
     "splitRatio": 0.48,
     "editorScrollTop": 0,
     "previewScrollTop": 0,
@@ -145,6 +173,7 @@ def load_config() -> dict[str, Any]:
             cfg = {}
 
     cfg.setdefault("custom_workspaces", [])
+    cfg.setdefault("hidden_default_workspaces", [])
     cfg.setdefault("recent_files", [])
     cfg.setdefault("allowed_external_files", [])
     cfg.setdefault("use_public_defaults", True)
@@ -168,14 +197,39 @@ def load_config() -> dict[str, Any]:
 
 
 def save_config(cfg: dict[str, Any]) -> None:
-    tmp = CONFIG_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(CONFIG_FILE)
+    """线程安全 + 跨进程容错原子写配置（彻底杜绝 Windows 并发 replace 触发 WinError 32）。"""
+    payload = json.dumps(cfg, ensure_ascii=False, indent=2)
+    with _CONFIG_LOCK:
+        tmp = CONFIG_FILE.with_name(f"config.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:6]}.tmp")
+        try:
+            tmp.write_text(payload, encoding="utf-8")
+            for attempt in range(16):
+                try:
+                    tmp.replace(CONFIG_FILE)
+                    return
+                except PermissionError:
+                    if attempt == 15:
+                        # 兜底直接覆写，避免崩溃弹窗
+                        CONFIG_FILE.write_text(payload, encoding="utf-8")
+                        return
+                    time.sleep(0.025)
+        finally:
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
 
 
 def all_workspaces(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    customs = cfg.get("custom_workspaces", [])
-    base = customs if (customs and not cfg.get("use_public_defaults", True)) else (customs + get_public_default_workspaces())
+    customs = [{**c, "removable": True, "is_custom": True} for c in cfg.get("custom_workspaces", [])]
+    hidden_defaults = {os.path.normcase(os.path.abspath(p)) for p in cfg.get("hidden_default_workspaces", []) if p}
+    defaults = [
+        {**d, "removable": True, "is_custom": False}
+        for d in get_public_default_workspaces()
+        if os.path.normcase(os.path.abspath(str(d.get("path", "")))) not in hidden_defaults
+    ]
+    base = customs if (customs and not cfg.get("use_public_defaults", True)) else (customs + defaults)
     items = []
     seen = set()
     for ws in base:
@@ -435,7 +489,7 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/health":
-                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.5.0", "time": time.time()})
+                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.7.0", "time": time.time()})
                 return
 
             if route == "/api/workspaces":
@@ -555,6 +609,17 @@ class DeskMDHandler(BaseHTTPRequestHandler):
             if route == "/api/open-poll":
                 q = list(_RUNTIME["pending_queue"])
                 _RUNTIME["pending_queue"].clear()
+                _OPEN_EVENT.clear()
+                self._send_json({"requests": q})
+                return
+
+            if route == "/api/open-wait":
+                # 毫秒级阻塞长轮询：一有外部打开/空格预览请求立即唤醒返回（< 10ms）
+                if not _RUNTIME["pending_queue"]:
+                    _OPEN_EVENT.wait(timeout=20.0)
+                q = list(_RUNTIME["pending_queue"])
+                _RUNTIME["pending_queue"].clear()
+                _OPEN_EVENT.clear()
                 self._send_json({"requests": q})
                 return
 
@@ -589,8 +654,68 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 customs = [c for c in cfg.get("custom_workspaces", []) if os.path.normcase(c.get("path", "")) != os.path.normcase(str(p))]
                 customs.append(entry)
                 cfg["custom_workspaces"] = customs
+                cfg["hidden_default_workspaces"] = [
+                    hp for hp in cfg.get("hidden_default_workspaces", [])
+                    if os.path.normcase(os.path.abspath(hp)) != os.path.normcase(str(p))
+                ]
                 save_config(cfg)
-                self._send_json({"workspace": {**entry, "exists": True}, "workspaces": all_workspaces(cfg)})
+                self._send_json({"workspace": {**entry, "exists": True, "removable": True, "is_custom": True}, "workspaces": all_workspaces(cfg)})
+                return
+
+            if route == "/api/workspaces/remove":
+                raw_path = str(body.get("path", "")).strip()
+                if not raw_path:
+                    self._send_error_json(400, "缺少要移除的目录路径")
+                    return
+                norm_target = os.path.normcase(os.path.abspath(raw_path))
+                cfg = load_config()
+                before_customs = cfg.get("custom_workspaces", [])
+                after_customs = [c for c in before_customs if os.path.normcase(os.path.abspath(str(c.get("path", "")))) != norm_target]
+                cfg["custom_workspaces"] = after_customs
+                # 若属于内置默认工作区，则记录到隐藏列表（不删磁盘，随时可重新挂载）
+                default_keys = {os.path.normcase(os.path.abspath(str(d.get("path", "")))) for d in get_public_default_workspaces()}
+                if norm_target in default_keys:
+                    hidden = list(cfg.get("hidden_default_workspaces", []))
+                    if not any(os.path.normcase(os.path.abspath(h)) == norm_target for h in hidden):
+                        hidden.append(os.path.abspath(raw_path))
+                    cfg["hidden_default_workspaces"] = hidden
+                save_config(cfg)
+                self._send_json({"ok": True, "workspaces": all_workspaces(cfg)})
+                return
+
+            if route == "/api/recent/remove":
+                cfg = load_config()
+                if body.get("clear_all"):
+                    cfg["recent_files"] = []
+                else:
+                    raw_path = str(body.get("path", "")).strip()
+                    if not raw_path:
+                        self._send_error_json(400, "缺少文件路径")
+                        return
+                    norm_target = os.path.normcase(os.path.abspath(raw_path))
+                    cfg["recent_files"] = [
+                        r for r in cfg.get("recent_files", [])
+                        if os.path.normcase(os.path.abspath(r)) != norm_target
+                    ]
+                    cfg["allowed_external_files"] = [
+                        a for a in cfg.get("allowed_external_files", [])
+                        if os.path.normcase(os.path.abspath(a)) != norm_target
+                    ]
+                save_config(cfg)
+                recent = []
+                for rf in cfg.get("recent_files", []):
+                    p = Path(rf)
+                    if p.exists() and p.is_file():
+                        recent.append({"name": p.name, "path": str(p), "parent": p.parent.name})
+                self._send_json({"ok": True, "recent_files": recent[:12]})
+                return
+
+            if route == "/api/settings/reset":
+                cfg = load_config()
+                cfg["ui_settings"] = dict(DEFAULT_UI_SETTINGS)
+                cfg["hidden_default_workspaces"] = []
+                save_config(cfg)
+                self._send_json({"ok": True, "ui_settings": cfg["ui_settings"], "workspaces": all_workspaces(cfg)})
                 return
 
             if route == "/api/pick-folder":
@@ -869,11 +994,7 @@ class DeskMDHandler(BaseHTTPRequestHandler):
             if route == "/api/open-request":
                 fpath = str(body.get("file", "")).strip()
                 mode = str(body.get("mode", "quick"))
-                if fpath and Path(fpath).exists():
-                    fpath = register_external_file(fpath)
-                _RUNTIME["pending_queue"].append({"file": fpath, "mode": mode, "ts": time.time()})
-                if len(_RUNTIME["pending_queue"]) > 20:
-                    _RUNTIME["pending_queue"] = _RUNTIME["pending_queue"][-20:]
+                enqueue_open_request(fpath, mode)
                 cb = _RUNTIME.get("open_cb")
                 if callable(cb):
                     try:

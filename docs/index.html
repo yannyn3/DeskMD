@@ -3,372 +3,1218 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DeskMD — 轻量、高颜值的跨平台 Markdown 桌面工作台</title>
-  <meta name="description" content="DeskMD 是一款极低内存、离线可用、支持 Windows 与 macOS 的现代 Markdown 桌面工作台：无边框融合顶栏、精确同步滚动与指向高亮、多工作区秒搜、自定义快捷键与公众号一键排版。" />
+  <title>DeskMD — 量子级轻盈的离线 Markdown 桌面工作台</title>
+  <meta name="description" content="DeskMD v2.7 — 仅约 29MB 常驻内存的跨平台离线 Markdown 工作台。支持 Windows、macOS Apple Silicon (M1+) 与 Intel，原生空格键极速小窗预览、38 项斜杠无痛写作与 6 套昼夜护眼美学主题。" />
   <link rel="icon" type="image/png" href="images/icon.png" />
   <style>
     :root {
-      --bg: #0b0e14;
-      --surface: #131823;
-      --surface-2: #192030;
-      --border: rgba(148, 163, 184, 0.16);
-      --text: #eef2ff;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --cyan: #06b6d4;
-      --radius: 16px;
+      --bg-void: #04060b;
+      --bg-deep: #070b14;
+      --glass: rgba(13, 18, 30, 0.56);
+      --glass-strong: rgba(15, 21, 35, 0.78);
+      --line: rgba(255, 255, 255, 0.085);
+      --line-bright: rgba(148, 197, 255, 0.24);
+      --text-main: #eef2f8;
+      --text-sub: #909eb4;
+      --text-dim: #5d6a80;
+      --q-cyan: #7dd3fc;
+      --q-indigo: #818cf8;
+      --q-silver: #e2e8f0;
+      --font-sans: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, monospace;
     }
+
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; background: var(--bg-void); }
     body {
       margin: 0;
-      background: radial-gradient(circle at 18% 10%, rgba(37, 99, 235, 0.18), transparent 40%),
-                  radial-gradient(circle at 82% 16%, rgba(6, 182, 212, 0.14), transparent 36%),
-                  var(--bg);
-      color: var(--text);
-      font-family: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-sans);
       line-height: 1.65;
+      overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
     a { color: inherit; text-decoration: none; }
-    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
-    /* 顶部导航 */
-    nav {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      backdrop-filter: blur(16px);
-      background: rgba(11, 14, 20, 0.78);
-      border-bottom: 1px solid var(--border);
+    /* ==================== 物理量子穿梭背景画布 ==================== */
+    #quantum-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
     }
-    .nav-inner {
-      height: 64px;
+    .cosmic-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 70% 50% at 50% 18%, rgba(56, 189, 248, 0.08), transparent 64%),
+        radial-gradient(ellipse 55% 45% at 50% 78%, rgba(129, 140, 248, 0.06), transparent 68%),
+        radial-gradient(circle at 50% 50%, transparent 40%, rgba(4, 6, 11, 0.86) 100%);
+    }
+    .grid-horizon {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+      background-size: 72px 72px;
+      mask-image: radial-gradient(ellipse 78% 60% at 50% 30%, #000 10%, transparent 82%);
+      -webkit-mask-image: radial-gradient(ellipse 78% 60% at 50% 30%, #000 10%, transparent 82%);
+    }
+
+    .page-layer {
+      position: relative;
+      z-index: 2;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ==================== 悬浮极简顶栏 ==================== */
+    .nav-wrap {
+      position: sticky;
+      top: 16px;
+      z-index: 40;
+      padding: 0 20px;
+      margin-top: 16px;
+    }
+    .nav-bar {
+      max-width: 960px;
+      margin: 0 auto;
+      height: 54px;
+      padding: 0 10px 0 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-    }
-    .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
-    .logo img { width: 32px; height: 32px; border-radius: 9px; }
-    .nav-links { display: flex; align-items: center; gap: 24px; font-size: 14px; color: var(--muted); }
-    .nav-links a:hover { color: #fff; }
-    .nav-cta {
-      padding: 8px 16px;
       border-radius: 999px;
-      background: linear-gradient(135deg, #2563eb, #06b6d4);
-      color: #fff !important;
-      font-weight: 600;
-      font-size: 13.5px;
+      background: rgba(9, 13, 22, 0.68);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
-
-    /* Hero */
-    .hero { padding: 76px 0 46px; text-align: center; }
-    .pill {
+    .brand {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.02em;
+    }
+    .brand img {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      box-shadow: 0 0 18px rgba(125, 211, 252, 0.25);
+    }
+    .brand-ver {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--q-cyan);
+      padding: 2px 7px;
       border-radius: 999px;
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      background: rgba(59, 130, 246, 0.12);
-      color: #93c5fd;
+      border: 1px solid rgba(125, 211, 252, 0.24);
+      background: rgba(125, 211, 252, 0.06);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 13.5px;
+      color: var(--text-sub);
+    }
+    .nav-links a { transition: color 0.18s; }
+    .nav-links a:hover { color: #fff; }
+    .nav-dl {
+      height: 36px;
+      padding: 0 18px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
       font-size: 13px;
       font-weight: 600;
+      color: #050811 !important;
+      background: linear-gradient(135deg, #f8fafc 0%, #bae6fd 100%);
+      box-shadow: 0 0 24px rgba(125, 211, 252, 0.28);
+      transition: transform 0.18s, box-shadow 0.18s;
+    }
+    .nav-dl:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 32px rgba(125, 211, 252, 0.45);
+    }
+
+    /* ==================== Hero 量子视窗 ==================== */
+    .hero {
+      padding: 94px 0 42px;
+      text-align: center;
+      position: relative;
+    }
+    .quantum-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(125, 211, 252, 0.22);
+      background: rgba(10, 16, 28, 0.65);
+      backdrop-filter: blur(12px);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      color: #b7d7f0;
+      margin-bottom: 28px;
+    }
+    .q-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--q-cyan);
+      box-shadow: 0 0 12px var(--q-cyan);
+      animation: qpulse 2.6s ease-in-out infinite;
+    }
+    @keyframes qpulse {
+      0%, 100% { opacity: 0.55; transform: scale(0.92); }
+      50% { opacity: 1; transform: scale(1.18); }
+    }
+
+    .hero h1 {
+      margin: 0 auto 22px;
+      max-width: 860px;
+      font-size: clamp(38px, 5.6vw, 68px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+      background: linear-gradient(180deg, #ffffff 18%, #cbd5e1 66%, #7d92b0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-sub {
+      max-width: 640px;
+      margin: 0 auto 38px;
+      font-size: 16.5px;
+      line-height: 1.78;
+      color: var(--text-sub);
+      font-weight: 400;
+    }
+
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 42px;
+    }
+    .btn {
+      height: 46px;
+      padding: 0 24px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    .btn-quantum {
+      color: #04070f;
+      background: linear-gradient(135deg, #ffffff 0%, #bae6fd 100%);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4), 0 12px 34px rgba(125, 211, 252, 0.22);
+    }
+    .btn-quantum:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7), 0 18px 44px rgba(125, 211, 252, 0.36);
+    }
+    .btn-ghost {
+      color: var(--text-main);
+      background: rgba(15, 22, 36, 0.62);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(12px);
+    }
+    .btn-ghost:hover {
+      transform: translateY(-2px);
+      border-color: var(--line-bright);
+      background: rgba(24, 34, 54, 0.78);
+    }
+
+    /* 物理级精密遥测条 */
+    .telemetry {
+      display: inline-grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 1px;
+      background: var(--line);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      backdrop-filter: blur(14px);
+      max-width: 760px;
+      width: 100%;
+    }
+    .tele-cell {
+      padding: 14px 16px;
+      background: rgba(7, 11, 20, 0.76);
+      text-align: center;
+    }
+    .tele-val {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+    }
+    .tele-key {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    /* ==================== 交互式量子视窗预览框 ==================== */
+    .showcase {
+      padding: 46px 0 92px;
+    }
+    .showcase-bar {
+      display: flex;
+      justify-content: center;
       margin-bottom: 22px;
     }
-    .hero h1 {
-      font-size: clamp(34px, 5vw, 56px);
-      line-height: 1.15;
-      margin: 0 0 18px;
-      letter-spacing: -0.03em;
+    .mode-switch {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(10, 15, 26, 0.76);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 12.8px;
+      font-weight: 500;
+      padding: 7px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .mode-btn:hover { color: #fff; }
+    .mode-btn.active {
+      background: rgba(255, 255, 255, 0.11);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.34);
+    }
+
+    .viewport-shell {
+      position: relative;
+      border-radius: 20px;
+      padding: 1px;
+      background: linear-gradient(180deg, rgba(125, 211, 252, 0.36), rgba(129, 140, 248, 0.14) 36%, rgba(255, 255, 255, 0.05) 100%);
+      box-shadow:
+        0 40px 100px rgba(0, 0, 0, 0.78),
+        0 0 80px rgba(56, 189, 248, 0.08);
+    }
+    .viewport-inner {
+      border-radius: 19px;
+      overflow: hidden;
+      background: #0b0f18;
+      position: relative;
+    }
+    .viewport-inner img {
+      width: 100%;
+      display: block;
+      transition: opacity 0.28s ease;
+    }
+
+    /* ==================== 精密特性章节 ==================== */
+    .section {
+      padding: 84px 0;
+      position: relative;
+    }
+    .sec-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--q-cyan);
+      opacity: 0.85;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .sec-title {
+      text-align: center;
+      font-size: clamp(26px, 3.4vw, 40px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin: 0 0 14px;
       background: linear-gradient(180deg, #ffffff 30%, #94a3b8 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .hero p {
-      max-width: 680px;
-      margin: 0 auto 30px;
-      color: var(--muted);
-      font-size: 17px;
-    }
-    .hero-actions {
-      display: flex;
-      justify-content: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 18px;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      padding: 13px 24px;
-      border-radius: 12px;
-      font-weight: 600;
+    .sec-desc {
+      text-align: center;
+      max-width: 580px;
+      margin: 0 auto 48px;
+      color: var(--text-sub);
       font-size: 15px;
-      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
-    .btn:hover { transform: translateY(-2px); }
-    .btn-primary {
-      background: linear-gradient(135deg, #2563eb, #0ea5e9);
-      color: #fff;
-      box-shadow: 0 10px 28px rgba(37, 99, 235, 0.35);
-    }
-    .btn-secondary {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: #e2e8f0;
-    }
-    .btn-secondary:hover { border-color: rgba(148, 163, 184, 0.45); }
-    .hero-meta { font-size: 12.5px; color: #64748b; }
-
-    /* 交互式双主题预览展示框 */
-    .showcase { padding: 26px 0 64px; }
-    .showcase-toggle {
-      display: inline-flex;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 4px;
-      border-radius: 999px;
-      margin: 0 auto 20px;
-      gap: 4px;
-    }
-    .showcase-center { text-align: center; }
-    .toggle-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 7px 18px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: all 0.18s;
-    }
-    .toggle-btn.active { background: var(--accent); color: #fff; }
-    .frame {
-      border-radius: 18px;
-      overflow: hidden;
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
-      background: #111;
-    }
-    .frame img { width: 100%; display: block; }
-
-    /* 特性网格 */
-    .section { padding: 64px 0; }
-    .section-head { text-align: center; margin-bottom: 42px; }
-    .section-head h2 { font-size: 32px; margin: 0 0 10px; letter-spacing: -0.02em; }
-    .section-head p { color: var(--muted); margin: 0; font-size: 15.5px; }
 
     .bento {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
+      gap: 16px;
     }
-    @media (max-width: 860px) { .bento { grid-template-columns: 1fr; } }
-    .card {
-      background: linear-gradient(180deg, rgba(25, 32, 48, 0.8), rgba(19, 24, 35, 0.9));
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 24px;
+    .bento-card {
+      position: relative;
+      padding: 28px 26px;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--line);
+      transition: border-color 0.22s, transform 0.22s, background 0.22s;
+      overflow: hidden;
     }
-    .card-tag {
+    .bento-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.35), transparent);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .bento-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--line-bright);
+      background: rgba(16, 23, 39, 0.72);
+    }
+    .bento-card:hover::before { opacity: 1; }
+    .card-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--q-cyan);
+      margin-bottom: 14px;
       display: inline-block;
-      font-size: 11.5px;
-      font-weight: 700;
-      color: #60a5fa;
-      background: rgba(59, 130, 246, 0.14);
-      padding: 3px 9px;
-      border-radius: 999px;
-      margin-bottom: 12px;
     }
-    .card h3 { margin: 0 0 8px; font-size: 18px; }
-    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .bento-card h3 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #f4f7fc;
+      letter-spacing: -0.01em;
+    }
+    .bento-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-sub);
+      line-height: 1.7;
+    }
 
-    /* 双图展示 */
-    .dual-grid {
+    /* 双幕精景展台 */
+    .split-showcase {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 20px;
-      margin-top: 28px;
     }
-    @media (max-width: 860px) { .dual-grid { grid-template-columns: 1fr; } }
-    .dual-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
+    .shot-card {
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--line);
+      overflow: hidden;
+      transition: border-color 0.22s;
+    }
+    .shot-card:hover { border-color: var(--line-bright); }
+    .shot-card img {
+      width: 100%;
+      display: block;
+      border-bottom: 1px solid var(--line);
+    }
+    .shot-meta {
+      padding: 20px 24px 22px;
+    }
+    .shot-meta h4 {
+      margin: 0 0 6px;
+      font-size: 16.5px;
+      font-weight: 600;
+      color: #f1f5f9;
+    }
+    .shot-meta p {
+      margin: 0;
+      font-size: 13.8px;
+      color: var(--text-sub);
+    }
+
+    /* ==================== 量子形态跃迁（Code -> 图文 / 流程图 / 公式） ==================== */
+    .morph-tabs {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .morph-tab {
+      border: 1px solid var(--line);
+      background: rgba(11, 16, 28, 0.72);
+      color: var(--text-sub);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .morph-tab:hover { color: #fff; border-color: var(--line-bright); }
+    .morph-tab.active {
+      color: #fff;
+      background: rgba(125, 211, 252, 0.12);
+      border-color: rgba(125, 211, 252, 0.42);
+      box-shadow: 0 0 24px rgba(125, 211, 252, 0.14);
+    }
+    .morph-stage {
+      display: grid;
+      grid-template-columns: 1fr 64px 1.12fr;
+      align-items: stretch;
+      gap: 0;
+      border-radius: 22px;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(125, 211, 252, 0.28), rgba(129, 140, 248, 0.14) 50%, rgba(255, 255, 255, 0.06));
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+    }
+    .morph-inner {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 1fr 64px 1.12fr;
+      border-radius: 21px;
+      overflow: hidden;
+      background: rgba(8, 12, 22, 0.88);
+      backdrop-filter: blur(20px);
+    }
+    .morph-pane {
+      padding: 24px 26px 26px;
+      display: flex;
+      flex-direction: column;
+      min-height: 340px;
+    }
+    .morph-pane-code {
+      background: rgba(5, 8, 15, 0.72);
+      border-right: 1px solid var(--line);
+    }
+    .morph-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+    }
+    .morph-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(125, 211, 252, 0.1);
+      color: var(--q-cyan);
+      border: 1px solid rgba(125, 211, 252, 0.22);
+    }
+    .morph-code-pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.82;
+      color: #c7d5e8;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .mc-h { color: #7dd3fc; font-weight: 700; }
+    .mc-k { color: #c4b5fd; }
+    .mc-s { color: #86efac; }
+    .mc-m { color: #fde68a; }
+    .mc-c { color: #64748b; }
+
+    .morph-bridge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(10, 15, 28, 0.65);
+      border-right: 1px solid var(--line);
+      position: relative;
+    }
+    .bridge-orb {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle, rgba(125, 211, 252, 0.26), rgba(129, 140, 248, 0.08));
+      border: 1px solid rgba(125, 211, 252, 0.42);
+      color: #e0f2fe;
+      font-family: var(--font-mono);
+      font-size: 15px;
+      box-shadow: 0 0 28px rgba(125, 211, 252, 0.26);
+      animation: qpulse 2.4s ease-in-out infinite;
+    }
+    .bridge-lbl {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      color: var(--text-dim);
+      writing-mode: vertical-rl;
+    }
+
+    .morph-render {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      color: #dce5f2;
+      font-size: 14.2px;
+      animation: morphIn 0.28s ease;
+    }
+    @keyframes morphIn {
+      from { opacity: 0.2; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .mr-h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #bae6fd;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(125, 211, 252, 0.25);
+      margin: 0;
+    }
+    .mr-callout {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border-left: 3px solid #34d399;
+      background: rgba(52, 211, 153, 0.08);
+      font-size: 13.5px;
+      color: #cce8dd;
+    }
+    .mr-callout b { display: block; color: #6ee7b7; font-size: 12px; margin-bottom: 4px; letter-spacing: 0.05em; }
+    .mr-hl {
+      background: linear-gradient(180deg, transparent 38%, rgba(250, 204, 21, 0.28) 38%);
+      color: #fef08a;
+      padding: 0 4px;
+      border-radius: 3px;
+    }
+    .mr-prog {
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .mr-prog-top { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 7px; color: #cbd5e1; }
+    .mr-prog-bar { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .mr-prog-fill { height: 100%; width: 94%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #818cf8); box-shadow: 0 0 14px rgba(56, 189, 248, 0.5); }
+
+    .mr-svg-box {
+      padding: 14px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: radial-gradient(ellipse 80% 60% at 50% 50%, rgba(56, 189, 248, 0.06), rgba(4, 7, 14, 0.6));
+    }
+    .mr-svg-box svg { width: 100%; height: auto; display: block; }
+    .q-flow-line {
+      stroke-dasharray: 6 6;
+      animation: qdash 1.6s linear infinite;
+    }
+    @keyframes qdash { to { stroke-dashoffset: -24; } }
+
+    .mr-formula {
+      padding: 18px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(129, 140, 248, 0.25);
+      background: rgba(129, 140, 248, 0.06);
+      text-align: center;
+      font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+      font-size: 20px;
+      letter-spacing: 0.04em;
+      color: #e0e7ff;
+    }
+    .mr-todo-list { display: flex; flex-direction: column; gap: 8px; }
+    .mr-todo {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.02);
+      cursor: pointer;
+      font-size: 13.5px;
+      user-select: none;
+    }
+    .mr-todo input { accent-color: #38bdf8; cursor: pointer; }
+    .mr-todo.done span { text-decoration: line-through; color: var(--text-dim); }
+
+    @media (max-width: 900px) {
+      .morph-inner { grid-template-columns: 1fr; }
+      .morph-pane-code { border-right: none; border-bottom: 1px solid var(--line); }
+      .morph-bridge { flex-direction: row; padding: 10px 0; border-right: none; border-bottom: 1px solid var(--line); }
+      .bridge-lbl { writing-mode: horizontal-tb; }
+    }
+
+    /* ==================== 下载跃迁舱 ==================== */
+    .portal-box {
+      position: relative;
+      border-radius: 26px;
+      padding: 64px 32px;
+      text-align: center;
+      background:
+        radial-gradient(ellipse 68% 70% at 50% 0%, rgba(125, 211, 252, 0.14), transparent 68%),
+        rgba(9, 13, 24, 0.78);
+      border: 1px solid rgba(125, 211, 252, 0.22);
+      backdrop-filter: blur(20px);
       overflow: hidden;
     }
-    .dual-card img { width: 100%; display: block; border-bottom: 1px solid var(--border); }
-    .dual-caption { padding: 16px 20px; }
-    .dual-caption h4 { margin: 0 0 4px; font-size: 16px; }
-    .dual-caption p { margin: 0; font-size: 13.5px; color: var(--muted); }
-
-    /* 下载区 */
-    .download-box {
-      background: linear-gradient(135deg, rgba(37, 99, 235, 0.18), rgba(6, 182, 212, 0.12));
-      border: 1px solid rgba(59, 130, 246, 0.3);
-      border-radius: 22px;
-      padding: 46px 28px;
-      text-align: center;
+    .portal-box h2 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3.4vw, 38px);
+      letter-spacing: -0.025em;
     }
-    .download-box h2 { margin: 0 0 10px; font-size: 30px; }
-    .download-box p { color: var(--muted); margin: 0 0 26px; }
+    .portal-box p {
+      max-width: 560px;
+      margin: 0 auto 30px;
+      color: var(--text-sub);
+      font-size: 15px;
+    }
+    .arch-chips {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 22px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+    .arch-chips span {
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.02);
+    }
 
     footer {
-      border-top: 1px solid var(--border);
-      padding: 32px 0 48px;
+      border-top: 1px solid var(--line);
+      padding: 36px 0 54px;
       text-align: center;
-      color: #64748b;
-      font-size: 13.5px;
+      color: var(--text-dim);
+      font-size: 13px;
     }
-    footer a { color: #93c5fd; }
+    footer a { color: #b7d7f0; }
+
+    @media (max-width: 900px) {
+      .bento, .split-showcase { grid-template-columns: 1fr; }
+      .telemetry { grid-template-columns: repeat(2, 1fr); }
+      .nav-links a:not(.nav-dl) { display: none; }
+    }
   </style>
 </head>
 <body>
-  <nav>
-    <div class="container nav-inner">
-      <a href="#" class="logo">
-        <img src="images/icon.png" alt="DeskMD" />
-        <span>DeskMD</span>
-      </a>
-      <div class="nav-links">
-        <a href="#features">核心特性</a>
-        <a href="#custom">高度自定义</a>
-        <a href="https://github.com/yannyn3/DeskMD/blob/main/docs/DEVELOPMENT.md" target="_blank">开发文档</a>
-        <a href="https://github.com/yannyn3/DeskMD" target="_blank">GitHub</a>
-        <a href="#download" class="nav-cta">免费下载</a>
-      </div>
-    </div>
-  </nav>
+  <!-- 物理量子穿梭动态粒子场 -->
+  <canvas id="quantum-canvas" aria-hidden="true"></canvas>
+  <div class="cosmic-vignette" aria-hidden="true"></div>
+  <div class="grid-horizon" aria-hidden="true"></div>
 
-  <section class="hero container">
-    <div class="pill">开源免费 · Windows &amp; macOS · 低内存零服务依赖</div>
-    <h1>让本地 Markdown 写作与阅读<br/>回归极速、优雅与纯粹</h1>
-    <p>
-      无边框单一融合顶栏、像素级精确指向标注、多工作区秒搜、自定义快捷键、指定路径自动保存、5 套公众号排版与丰富小众玩法——全功能可按需自由开关。
-    </p>
-    <div class="hero-actions">
-      <a class="btn btn-primary" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
-        ⬇ 下载 Windows 版 (.exe)
-      </a>
-      <a class="btn btn-secondary" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
-        ⬇ 下载 macOS 版 (.app)
-      </a>
-      <a class="btn btn-secondary" href="https://github.com/yannyn3/DeskMD" target="_blank">
-        ★ GitHub 源码仓库
-      </a>
+  <div class="page-layer">
+    <!-- 悬浮极简导航 -->
+    <div class="nav-wrap">
+      <nav class="nav-bar">
+        <a href="#" class="brand">
+          <img src="images/icon.png" alt="DeskMD" />
+          <span>DeskMD</span>
+          <span class="brand-ver">v2.7</span>
+        </a>
+        <div class="nav-links">
+          <a href="#showcase">视觉体验</a>
+          <a href="#morph">代码跃迁</a>
+          <a href="#architecture">核心架构</a>
+          <a href="#workflow">沉浸写作</a>
+          <a href="https://github.com/yannyn3/DeskMD" target="_blank">GitHub</a>
+          <a href="#download" class="nav-dl">立即获取</a>
+        </div>
+      </nav>
     </div>
-    <div class="hero-meta">MIT 开源协议 · 100% 本地离线读写 · 原文件零锁定 · 绝不上传你的知识库</div>
-  </section>
 
-  <section class="showcase container">
-    <div class="showcase-center">
-      <div class="showcase-toggle">
-        <button class="toggle-btn active" id="btn-show-light">浅色纸感模式</button>
-        <button class="toggle-btn" id="btn-show-dark">深邃夜读模式</button>
+    <!-- Hero -->
+    <header class="hero container">
+      <div class="quantum-badge">
+        <span class="q-dot"></span>
+        <span>QUANTUM-LIGHT ENGINE · WINDOWS &amp; MACOS M1 NATIVE</span>
       </div>
-    </div>
-    <div class="frame">
-      <img id="hero-img" src="images/hero-light.png" alt="DeskMD 界面预览" />
-    </div>
-  </section>
+      <h1>穿透繁杂，<br/>让文字在静谧中跃迁</h1>
+      <p class="hero-sub">
+        抛弃沉重 Electron 壳层，以纯标准库引擎锻造的离线 Markdown 桌面工作台。约 29 MB 极低常驻内存，文件夹按空格秒开渲染小窗，输入 <code>/</code> 无痛落笔成章，昼夜六套低疲劳护眼美学随时切换。
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
+          下载 v2.7 桌面版
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD" target="_blank">
+          浏览 GitHub 源码 →
+        </a>
+      </div>
 
-  <section id="features" class="section container">
-    <div class="section-head">
-      <h2>为高频写作与知识库重度用户打磨</h2>
-      <p>去掉 Electron 的沉重与繁杂，只保留真正顺手的核心体验</p>
-    </div>
-    <div class="bento">
-      <div class="card">
-        <span class="card-tag">低内存架构</span>
-        <h3>纯标准库引擎 + 前端懒加载</h3>
-        <p>移除重型 Web 框架，Mermaid、KaTeX 与长图引擎按需加载，普通文档常驻内存远低于传统 Electron 应用。</p>
-      </div>
-      <div class="card">
-        <span class="card-tag">精准联动</span>
-        <h3>行锚定同步滚动 &amp; 指向高亮</h3>
-        <p>内置折行镜像层精准定位，鼠标指向或光标停在任意一行，右侧预览实时蓝色标注，点击预览反向跳回源行。</p>
-      </div>
-      <div class="card">
-        <span class="card-tag">小众玩法</span>
-        <h3>Callout、进度条、徽章与折叠块</h3>
-        <p>内置 4 色提示卡片、荧光高亮、立体键盘按键、可视化进度条、可交互勾选待办、双栏对比卡与 5 类 Mermaid 图表。</p>
-      </div>
-      <div class="card">
-        <span class="card-tag">安全零丢稿</span>
-        <h3>指定路径自动保存 + 副本备份</h3>
-        <p>可自定义保存间隔与默认草稿目录，空白打字也能自动建档；支持额外配置同步备份目录，并记忆上次浏览位置。</p>
-      </div>
-      <div class="card">
-        <span class="card-tag">创作提效</span>
-        <h3>5 套皮肤富文本复制 &amp; 粘贴存图</h3>
-        <p>Ctrl+V 截图自动存同级 assets/ 相对路径；一键复制真内联富文本直贴公众号/CMS，不需要时可在设置一键隐藏。</p>
-      </div>
-      <div class="card">
-        <span class="card-tag">全端打通</span>
-        <h3>Windows &amp; macOS 原生体验</h3>
-        <p>支持 .md 与 .txt 纯文本；Windows 内置右键极速预览与默认打开设置，macOS 提供原生 .app 安装包。</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="custom" class="section container">
-    <div class="section-head">
-      <h2>你的界面，由你定义</h2>
-      <p>4 标签设置中心，11 项功能开关 + 12 组快捷键自由录键</p>
-    </div>
-    <div class="dual-grid">
-      <div class="dual-card">
-        <img src="images/settings-features.png" alt="DeskMD 功能开关" />
-        <div class="dual-caption">
-          <h4>按需启停，极致清爽</h4>
-          <p>公众号排版、小红书皮肤、同步滚动、自动保存路径、状态栏与格式工具栏全部支持实时开关。</p>
+      <div class="telemetry">
+        <div class="tele-cell">
+          <div class="tele-val">~29 MB</div>
+          <div class="tele-key">纯标准库常驻内存</div>
+        </div>
+        <div class="tele-cell">
+          <div class="tele-val">&lt; 80 ms</div>
+          <div class="tele-key">单实例空格瞬开</div>
+        </div>
+        <div class="tele-cell">
+          <div class="tele-val">38+</div>
+          <div class="tele-key">/ 斜杠无痛排版指令</div>
+        </div>
+        <div class="tele-cell">
+          <div class="tele-val">Win · M1</div>
+          <div class="tele-key">原生跨架构支持</div>
         </div>
       </div>
-      <div class="dual-card">
-        <img src="images/settings-shortcuts-dark.png" alt="DeskMD 自定义快捷键" />
-        <div class="dual-caption">
-          <h4>12 组常用快捷键自由改键</h4>
-          <p>点击按键胶囊即可直接录制你顺手的组合键，配置持久化保存，跨 Windows / macOS 通用。</p>
+    </header>
+
+    <!-- 交互式 4 主题量子视窗 -->
+    <section id="showcase" class="showcase container">
+      <div class="showcase-bar">
+        <div class="mode-switch" role="tablist" aria-label="主题实拍切换">
+          <button class="mode-btn active" data-shot="images/hero-dark.png">深邃夜读</button>
+          <button class="mode-btn" data-shot="images/hero-light.png">温润纸感</button>
+          <button class="mode-btn" data-shot="images/hero-sepia.png">护眼羊皮纸</button>
+          <button class="mode-btn" data-shot="images/hero-mint.png">青岚护眼绿</button>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section id="download" class="section container">
-    <div class="download-box">
-      <h2>立即体验 DeskMD v2.5</h2>
-      <p>完全免费、MIT 开源、100% 本地运行。GitHub Actions 自动构建双端直装包。</p>
-      <div class="hero-actions" style="margin-bottom:0">
-        <a class="btn btn-primary" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">下载 Windows / macOS 发行版</a>
-        <a class="btn btn-secondary" href="https://github.com/yannyn3/DeskMD" target="_blank">访问 GitHub 仓库</a>
+      <div class="viewport-shell">
+        <div class="viewport-inner">
+          <img id="hero-shot" src="images/hero-dark.png" alt="DeskMD v2.7 护眼界面实拍" />
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <footer>
-    <div class="container">
-      DeskMD · Open Source under MIT License · Built by <a href="https://github.com/yannyn3" target="_blank">@yannyn3</a>
-    </div>
-  </footer>
+    <!-- 交互式 量子形态跃迁（代码 -> 文字排版 / 流程图 / 公式交互） -->
+    <section id="morph" class="section container">
+      <div class="sec-kicker">01 · QUANTUM MORPHING</div>
+      <h2 class="sec-title">纯文本落笔，瞬息跃迁为图文与图谱</h2>
+      <p class="sec-desc">写作时只需专注最轻的 Markdown 语法，其余卡片、矢量流程图、数学公式与交互清单在毫秒间自动成形。</p>
+
+      <div class="morph-tabs">
+        <button class="morph-tab active" data-morph="doc">01 · 代码 → 优雅图文与卡片</button>
+        <button class="morph-tab" data-morph="diagram">02 · 代码 → 量子架构流程图</button>
+        <button class="morph-tab" data-morph="math">03 · 代码 → 物理公式与交互清单</button>
+      </div>
+
+      <div class="morph-stage">
+        <div class="morph-inner">
+          <div class="morph-pane morph-pane-code">
+            <div class="morph-head">
+              <span>MARKDOWN SOURCE</span>
+              <span class="morph-pill" id="morph-lang">markdown</span>
+            </div>
+            <pre class="morph-code-pre" id="morph-code-view"></pre>
+          </div>
+          <div class="morph-bridge">
+            <div class="bridge-orb">→</div>
+            <span class="bridge-lbl">RENDER</span>
+          </div>
+          <div class="morph-pane">
+            <div class="morph-head">
+              <span>LIVE VISUAL OUTPUT</span>
+              <span class="morph-pill">OFFLINE · &lt; 16ms</span>
+            </div>
+            <div id="morph-render-view" class="morph-render"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 核心物理级特性 Bento 矩阵 -->
+    <section id="architecture" class="section container">
+      <div class="sec-kicker">02 · PRECISION ARCHITECTURE</div>
+      <h2 class="sec-title">极简外表之下，每一处细节皆为长期主义</h2>
+      <p class="sec-desc">从低端轻薄本到 M1 MacBook，告别风扇轰鸣与视觉疲劳，回归纯净的思考与创作空间。</p>
+
+      <div class="bento">
+        <div class="bento-card">
+          <span class="card-code">01 / ZERO-BLOAT CORE</span>
+          <h3>纯标准库内核 · 低端机同样如丝顺滑</h3>
+          <p>后端零第三方框架，Mermaid、KaTeX 与高清长图引擎按需懒加载，大文档镜像层自动降级保护内存。</p>
+        </div>
+        <div class="bento-card">
+          <span class="card-code">02 / INSTANT SPACE PEEK</span>
+          <h3>原生空格键极速小窗 · 免装第三方插件</h3>
+          <p>在文件夹选中 .md / .txt 按空格即弹紧凑渲染小窗，强力置顶拿焦点，再按空格或 Esc 瞬间收起并还原焦点。</p>
+        </div>
+        <div class="bento-card">
+          <span class="card-code">03 / FLOW WRITING</span>
+          <h3>/ 斜杠命令 · 智能续写 · 划词气泡</h3>
+          <p>写作不必分心背语法：敲 <code>/</code> 呼出 38 项精美排版与标号，写待办或 ①②③ 回车自动续写，划词一键美化。</p>
+        </div>
+        <div class="bento-card">
+          <span class="card-code">04 / LOW-GLARE OPTICS</span>
+          <h3>昼夜 6 套莫兰迪护眼主题 · 6 款精选字体</h3>
+          <p>告别刺眼纯白与纯黑光晕，6 套主题联动重塑标题、引用与正文字色；独立撞色选中与移开即消指向提示，久看零疲劳。</p>
+        </div>
+        <div class="bento-card">
+          <span class="card-code">05 / PRECISION WINDOW</span>
+          <h3>四边四角自由缩放 · 尺寸锁定 · 多步撤回</h3>
+          <p>无边框窗体支持 8 向原生拉伸与一键锁尺寸防误触；每篇标签页独立多步撤回重做历史栈，兼容所有工具栏与表格写回。</p>
+        </div>
+        <div class="bento-card">
+          <span class="card-code">06 / LOCAL SOVEREIGNTY</span>
+          <h3>100% 本地离线 · 多工作区与公众号直出</h3>
+          <p>直接读写你硬盘里的原始 .md / .txt，支持侧栏自由挂卸、自动备份副本、Ctrl+V 粘图存相对路径与 5 套富文本一键复制。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 双幕实拍展区 -->
+    <section id="workflow" class="section container">
+      <div class="sec-kicker">03 · IMMERSIVE WORKFLOW</div>
+      <h2 class="sec-title">思路不断线，掌控尽在指尖</h2>
+      <p class="sec-desc">从第一次打开到深度长文创作，所有高频操作都收束在最直觉的交互路径中。</p>
+
+      <div class="split-showcase">
+        <div class="shot-card">
+          <img src="images/feature-slash.png" alt="DeskMD 斜杠无痛排版与符号抽屉" />
+          <div class="shot-meta">
+            <h4>手不离键盘的 / 斜杠排版与可折叠符号抽屉</h4>
+            <p>支持中英文关键词秒搜插入待办、圆圈序号、提示卡与表格；高频符号 ☑️ 📌 💡 与快捷键速查一键收放。</p>
+          </div>
+        </div>
+        <div class="shot-card">
+          <img src="images/feature-settings.png" alt="DeskMD 统一极速预览与设置中心" />
+          <div class="shot-meta">
+            <h4>零学习成本的统一预览引擎与模块开关</h4>
+            <p>DeskMD 极速小窗与 QuickLook 备用二选一清晰直白，全界面模块与 12 组快捷键按需开关、即时生效。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下载跃迁舱 -->
+    <section id="download" class="section container">
+      <div class="portal-box">
+        <div class="sec-kicker" style="margin-bottom:14px">04 · ENTER THE WORKSPACE</div>
+        <h2>开启你的静谧写作宇宙</h2>
+        <p>MIT 协议完全开源免费，零云端账号绑定，零隐私数据采集。GitHub Actions 自动构建全平台独立安装包。</p>
+        <div class="hero-actions" style="margin-bottom:0">
+          <a class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
+            ⬇ 下载 Windows / macOS M1 发行版
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD" target="_blank">
+            ★ GitHub 仓库
+          </a>
+        </div>
+        <div class="arch-chips">
+          <span>Windows 10 / 11 (x64)</span>
+          <span>macOS Apple Silicon (M1 / M2 / M3 / M4)</span>
+          <span>macOS Intel (x64)</span>
+          <span>MIT Open Source</span>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="container">
+        DeskMD v2.7 · Crafted for Calm &amp; Speed · Open Source under MIT License · <a href="https://github.com/yannyn3" target="_blank">@yannyn3</a>
+      </div>
+    </footer>
+  </div>
 
   <script>
-    const img = document.getElementById("hero-img");
-    const btnL = document.getElementById("btn-show-light");
-    const btnD = document.getElementById("btn-show-dark");
-    btnL.onclick = () => {
-      img.src = "images/hero-light.png";
-      btnL.classList.add("active");
-      btnD.classList.remove("active");
+    // ==================== 量子形态跃迁（Code -> 图文 / 流程图 / 公式） ====================
+    const MORPH_SCENES = {
+      doc: {
+        lang: "markdown",
+        code: `<span class="mc-h"># 极简专注，写完即成稿</span>
+
+<span class="mc-k">&gt; [!TIP]</span>
+<span class="mc-s">&gt; 敲 / 随时呼出 38 项精美排版与标号，</span>
+<span class="mc-s">&gt; 支持 ==荧光重点高亮== 与可点击待办。</span>
+
+<span class="mc-m">[[progress:94% 知识库与写作工作流就绪度]]</span>
+
+<span class="mc-k">①</span> 零 Electron 负担，常驻仅约 29 MB
+<span class="mc-k">②</span> 文件夹按空格秒弹渲染小窗，Esc 秒退`,
+        render: `
+          <div class="mr-h1">极简专注，写完即成稿</div>
+          <div class="mr-callout">
+            <b>提示 · TIP</b>
+            敲 <code>/</code> 随时呼出 38 项精美排版与标号，支持 <span class="mr-hl">荧光重点高亮</span> 与可点击待办。
+          </div>
+          <div class="mr-prog">
+            <div class="mr-prog-top"><span>知识库与写作工作流就绪度</span><span>94%</span></div>
+            <div class="mr-prog-bar"><div class="mr-prog-fill"></div></div>
+          </div>
+          <div style="font-size:13.5px;color:#b8c7dc;line-height:1.85">
+            ① 零 Electron 负担，常驻仅约 29 MB<br/>
+            ② 文件夹按空格秒弹渲染小窗，Esc 秒退
+          </div>
+        `,
+      },
+      diagram: {
+        lang: "mermaid",
+        code: `<span class="mc-c">\`\`\`mermaid</span>
+<span class="mc-k">flowchart LR</span>
+  A[<span class="mc-s">纯文本灵感</span>] <span class="mc-h">--&gt;</span> B[<span class="mc-s">/ 斜杠无痛排版</span>]
+  B <span class="mc-h">--&gt;</span> C{<span class="mc-m">离线即时渲染</span>}
+  C <span class="mc-h">--&gt;</span> D[<span class="mc-s">本地 .md 沉淀</span>]
+  C <span class="mc-h">--&gt;</span> E[<span class="mc-s">公众号 / PDF / PNG</span>]
+<span class="mc-c">\`\`\`</span>`,
+        render: `
+          <div class="mr-svg-box">
+            <svg viewBox="0 0 520 206" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="qn1" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#17243c"/><stop offset="100%" stop-color="#0d1526"/>
+                </linearGradient>
+                <linearGradient id="qstroke" gradientUnits="userSpaceOnUse" x1="108" y1="103" x2="296" y2="103">
+                  <stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/>
+                </linearGradient>
+              </defs>
+              <!-- 光子流连线 -->
+              <path d="M108 103 L148 103" stroke="url(#qstroke)" stroke-width="2" class="q-flow-line" fill="none"/>
+              <path d="M262 103 L296 103" stroke="url(#qstroke)" stroke-width="2" class="q-flow-line" fill="none"/>
+              <path d="M372 86 C394 64, 396 52, 412 52" stroke="#38bdf8" stroke-width="1.8" class="q-flow-line" fill="none"/>
+              <path d="M372 120 C394 142, 396 154, 412 154" stroke="#818cf8" stroke-width="1.8" class="q-flow-line" fill="none"/>
+              <!-- 节点 A -->
+              <rect x="10" y="79" width="98" height="48" rx="11" fill="url(#qn1)" stroke="rgba(125,211,252,0.45)"/>
+              <text x="59" y="108" text-anchor="middle" fill="#e2f1ff" font-size="12.5" font-weight="600">纯文本灵感</text>
+              <!-- 节点 B -->
+              <rect x="148" y="79" width="114" height="48" rx="11" fill="url(#qn1)" stroke="rgba(125,211,252,0.55)"/>
+              <text x="205" y="108" text-anchor="middle" fill="#bae6fd" font-size="12.5" font-weight="600">/ 斜杠无痛排版</text>
+              <!-- 菱形核心节点 C -->
+              <polygon points="338,63 382,103 338,143 294,103" fill="rgba(56,189,248,0.14)" stroke="#7dd3fc" stroke-width="1.4"/>
+              <text x="338" y="100" text-anchor="middle" fill="#f0f9ff" font-size="11.5" font-weight="700">离线引擎</text>
+              <text x="338" y="116" text-anchor="middle" fill="#7dd3fc" font-size="10">16ms 渲染</text>
+              <!-- 输出 D -->
+              <rect x="412" y="28" width="98" height="46" rx="11" fill="url(#qn1)" stroke="rgba(52,211,153,0.5)"/>
+              <text x="461" y="56" text-anchor="middle" fill="#a7f3d0" font-size="12" font-weight="600">本地 .md 沉淀</text>
+              <!-- 输出 E -->
+              <rect x="412" y="130" width="98" height="46" rx="11" fill="url(#qn1)" stroke="rgba(167,139,250,0.5)"/>
+              <text x="461" y="158" text-anchor="middle" fill="#ddd6fe" font-size="11.5" font-weight="600">公众号 / PNG</text>
+            </svg>
+          </div>
+          <div style="font-size:12.5px;color:#8fa1bb">Mermaid 引擎按需懒加载：不画图时不占 1 字节闲置内存，画图时全离线丝滑渲染。</div>
+        `,
+      },
+      math: {
+        lang: "katex + gfm",
+        code: `<span class="mc-h">## 薛定谔时间演化方程</span>
+
+<span class="mc-m">$$</span>
+<span class="mc-k">i\\hbar \\frac{\\partial}{\\partial t} \\Psi(r,t) = \\hat{H}\\Psi(r,t)</span>
+<span class="mc-m">$$</span>
+
+<span class="mc-s">- [x]</span> 离线 KaTeX 毫秒级公式渲染
+<span class="mc-s">- [x]</span> 文件夹按空格直览 .md / .txt
+<span class="mc-s">- [ ]</span> 点一下右侧复选框体验交互勾选`,
+        render: `
+          <div class="mr-formula">i&#8463; &part;&Psi;(r, t) / &part;t &nbsp;=&nbsp; &#292;&Psi;(r, t)</div>
+          <div class="mr-todo-list">
+            <label class="mr-todo done"><input type="checkbox" checked /><span>离线 KaTeX 毫秒级公式渲染</span></label>
+            <label class="mr-todo done"><input type="checkbox" checked /><span>文件夹按空格直览 .md / .txt</span></label>
+            <label class="mr-todo"><input type="checkbox" /><span>点一下我，体验可交互勾选回写原文</span></label>
+          </div>
+        `,
+      },
     };
-    btnD.onclick = () => {
-      img.src = "images/hero-dark.png";
-      btnD.classList.add("active");
-      btnL.classList.remove("active");
-    };
+
+    function renderMorphScene(key) {
+      const s = MORPH_SCENES[key] || MORPH_SCENES.doc;
+      document.getElementById("morph-lang").textContent = s.lang;
+      document.getElementById("morph-code-view").innerHTML = s.code;
+      const box = document.getElementById("morph-render-view");
+      box.innerHTML = s.render;
+      box.querySelectorAll(".mr-todo input").forEach((cb) => {
+        cb.onchange = () => cb.closest(".mr-todo").classList.toggle("done", cb.checked);
+      });
+    }
+    document.querySelectorAll(".morph-tab").forEach((t) => {
+      t.addEventListener("click", () => {
+        document.querySelectorAll(".morph-tab").forEach((x) => x.classList.remove("active"));
+        t.classList.add("active");
+        renderMorphScene(t.dataset.morph);
+      });
+    });
+    renderMorphScene("doc");
+
+    // ==================== 主题视窗平滑切换 ====================
+    const heroShot = document.getElementById("hero-shot");
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.classList.contains("active")) return;
+        document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        heroShot.style.opacity = "0.25";
+        const nextSrc = btn.dataset.shot;
+        setTimeout(() => {
+          heroShot.src = nextSrc;
+          heroShot.onload = () => { heroShot.style.opacity = "1"; };
+          setTimeout(() => { heroShot.style.opacity = "1"; }, 180);
+        }, 120);
+      });
+    });
+
+    // ==================== 物理量子穿梭星轨粒子场（低 CPU、支持节能暂停） ====================
+    (function initQuantumField() {
+      const canvas = document.getElementById("quantum-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d", { alpha: true });
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      let W = 0, H = 0, DPR = 1;
+      let cx = 0, cy = 0;
+      let targetShiftX = 0, targetShiftY = 0;
+      let shiftX = 0, shiftY = 0;
+
+      const STAR_COUNT = 175;
+      const stars = [];
+
+      function resetStar(s, randomZ) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 0.05 + Math.pow(Math.random(), 0.72) * 0.94;
+        s.x = Math.cos(angle) * radius;
+        s.y = Math.sin(angle) * radius;
+        s.z = randomZ ? (0.08 + Math.random() * 0.92) : 1.0;
+        s.pz = s.z;
+        s.speed = 0.0028 + Math.random() * 0.0046;
+        s.hue = Math.random() < 0.62 ? 198 : (Math.random() < 0.5 ? 232 : 210);
+        s.size = 0.8 + Math.random() * 1.25;
+      }
+
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const s = {};
+        resetStar(s, true);
+        stars.push(s);
+      }
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        cx = W * 0.5;
+        cy = H * 0.36;
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      window.addEventListener("mousemove", (e) => {
+        targetShiftX = ((e.clientX / Math.max(1, W)) - 0.5) * 44;
+        targetShiftY = ((e.clientY / Math.max(1, H)) - 0.5) * 32;
+      }, { passive: true });
+
+      let t = 0;
+      let rafId = 0;
+
+      function drawFrame() {
+        ctx.clearRect(0, 0, W, H);
+        shiftX += (targetShiftX - shiftX) * 0.045;
+        shiftY += (targetShiftY - shiftY) * 0.045;
+
+        const ox = cx + shiftX;
+        const oy = cy + shiftY;
+        const scale = Math.max(W, H) * 0.85;
+
+        // 1. 极细时空量子同心干涉波环（深邃克制）
+        const rings = 5;
+        for (let r = 0; r < rings; r++) {
+          const phase = ((t * 0.0048 + r / rings) % 1);
+          const rad = 64 + Math.pow(phase, 1.42) * Math.min(W, H) * 0.78;
+          const alpha = Math.sin(phase * Math.PI) * 0.115;
+          ctx.beginPath();
+          ctx.ellipse(ox, oy, rad * 1.22, rad * 0.74, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(4)})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // 2. 奇点微光核心
+        const coreGrad = ctx.createRadialGradient(ox, oy, 0, ox, oy, 280);
+        coreGrad.addColorStop(0, "rgba(125, 211, 252, 0.13)");
+        coreGrad.addColorStop(0.45, "rgba(129, 140, 248, 0.05)");
+        coreGrad.addColorStop(1, "rgba(4, 6, 11, 0)");
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 280, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3. 三维透视量子光子穿梭长光轨
+        for (let i = 0; i < STAR_COUNT; i++) {
+          const s = stars[i];
+          s.pz = Math.min(1.0, s.z + s.speed * 4.2);
+          if (!reduced) s.z -= s.speed;
+          if (s.z <= 0.04) {
+            resetStar(s, false);
+            continue;
+          }
+          const sx = ox + (s.x / s.z) * scale * 0.48;
+          const sy = oy + (s.y / s.z) * scale * 0.48;
+          const px = ox + (s.x / s.pz) * scale * 0.48;
+          const py = oy + (s.y / s.pz) * scale * 0.48;
+
+          if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) {
+            resetStar(s, false);
+            continue;
+          }
+
+          const depthAlpha = Math.min(0.92, (1 - s.z) * 1.08);
+          const lw = Math.max(0.55, (1 - s.z) * s.size * 1.6);
+
+          const grad = ctx.createLinearGradient(px, py, sx, sy);
+          grad.addColorStop(0, `hsla(${s.hue}, 82%, 78%, 0)`);
+          grad.addColorStop(1, `hsla(${s.hue}, 88%, 86%, ${(depthAlpha * 0.78).toFixed(3)})`);
+
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(sx, sy);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, lw * 0.68, 0, Math.PI * 2);
+          ctx.fillStyle = `hsla(${s.hue}, 95%, 94%, ${depthAlpha.toFixed(3)})`;
+          ctx.fill();
+        }
+
+        t += 1;
+        if (!reduced) rafId = requestAnimationFrame(drawFrame);
+      }
+
+      drawFrame();
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          cancelAnimationFrame(rafId);
+        } else if (!reduced) {
+          rafId = requestAnimationFrame(drawFrame);
+        }
+      });
+    })();
   </script>
 </body>
 </html>

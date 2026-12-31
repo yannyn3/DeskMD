@@ -46,24 +46,30 @@ def main() -> None:
 
     try:
         shots = [
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'light', 'demo_spotlight': '1'})}", OUT_DIR / "hero-light.png", "1440,900"),
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'dark', 'demo_spotlight': '1'})}", OUT_DIR / "hero-dark.png", "1440,900"),
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'sepia', 'open_settings': '1', 'stab': 'appearance'})}", OUT_DIR / "themes-sepia.png", "1280,840"),
-            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'nord', 'demo_spotlight': '1'})}", OUT_DIR / "theme-nord.png", "1440,900"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'light', 'demo_spotlight': '1', 'demo_toolbox': '1', 'qa': '1'})}", OUT_DIR / "hero-light.png", "1440,900"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'dark', 'demo_spotlight': '1', 'qa': '1'})}", OUT_DIR / "hero-dark.png", "1440,900"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'sepia', 'demo_spotlight': '1', 'qa': '1'})}", OUT_DIR / "theme-sepia.png", "1440,900"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'dracula', 'demo_spotlight': '1', 'qa': '1'})}", OUT_DIR / "theme-dracula.png", "1440,900"),
+            (f"{BASE}/?{urllib.parse.urlencode({'file': DEMO_MD, 'frameless': '1', 'theme': 'mint', 'open_settings': '1', 'stab': 'appearance', 'qa': '1'})}", OUT_DIR / "settings-appearance.png", "1280,840"),
         ]
-        for url, out_path, size in shots:
-            cmd = [
-                EDGE,
-                "--headless=new",
-                "--disable-gpu",
-                f"--window-size={size}",
-                "--virtual-time-budget=5000",
-                f"--screenshot={out_path}",
-                url,
-            ]
-            subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=35)
-            assert out_path.exists() and out_path.stat().st_size > 15000
-            print(f"CAPTURED: {out_path} ({out_path.stat().st_size} bytes)")
+        import tempfile
+        with tempfile.TemporaryDirectory() as edge_prof:
+            for url, out_path, size in shots:
+                cmd = [
+                    EDGE,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--no-sandbox",
+                    "--no-proxy-server",
+                    f"--user-data-dir={edge_prof}",
+                    f"--window-size={size}",
+                    "--virtual-time-budget=2500",
+                    f"--screenshot={out_path}",
+                    url,
+                ]
+                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25)
+                assert out_path.exists() and out_path.stat().st_size > 15000
+                print(f"CAPTURED: {out_path} ({out_path.stat().st_size} bytes)")
     finally:
         srv.shutdown()
         srv.server_close()

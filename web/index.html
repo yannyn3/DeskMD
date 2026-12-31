@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light" data-font="sans">
+<html lang="zh-CN" data-theme="light" data-dark="0" data-font="sans" data-editor-font="mono">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -20,6 +20,7 @@
         <div class="brand pywebview-drag-region" title="按住此处可拖动窗口，双击最大化">
           <img class="brand-icon" src="/static/icon.png" alt="DeskMD" />
           <span class="brand-name">DeskMD</span>
+          <span id="quick-mode-badge" class="quick-mode-badge" hidden>极速阅读</span>
         </div>
         <div class="breadcrumb pywebview-drag-region" id="current-file-breadcrumb" title="">未打开文件</div>
         <span id="save-badge" class="save-badge saved" hidden>已保存</span>
@@ -39,12 +40,12 @@
         <div class="drag-spacer pywebview-drag-region" title="按住空白处拖动窗口"></div>
         <button id="btn-expand-full" class="btn btn-primary btn-sm" hidden>进入完整工作台</button>
 
-        <button id="btn-clean-format" class="icon-btn" title="一键中文排版整理 & 去 AI 味质检">
-          <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
+        <button id="btn-quick-mini" class="icon-btn" title="切换极速小窗预览（低内存免 QuickLook）">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="10" width="8" height="7" rx="1.2"/></svg>
         </button>
 
-        <button id="btn-save" class="icon-btn" title="保存文档">
-          <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <button id="btn-clean-format" class="icon-btn" title="一键中文排版整理 & 去 AI 味质检">
+          <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
         </button>
 
         <button id="btn-copy-wechat" class="btn btn-primary btn-sm" title="一键复制带内联样式的富文本">
@@ -52,7 +53,7 @@
           <span>复制富文本</span>
         </button>
 
-        <div class="dropdown">
+        <div id="export-dropdown-wrap" class="dropdown">
           <button id="btn-export-menu" class="icon-btn" title="导出与定位">
             <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
@@ -71,11 +72,11 @@
           <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
         </button>
 
-        <button id="btn-open-settings" class="icon-btn" title="设置（外观 / 功能开关 / 快捷键 / 系统预览）">
+        <button id="btn-open-settings" class="icon-btn" title="设置（主题 / 字体 / 写作助手 / 快捷键 / 预览）">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
 
-        <button id="btn-toggle-theme" class="icon-btn" title="切换浅色/深色主题">
+        <button id="btn-toggle-theme" class="icon-btn" title="切换主题风格">
           <svg id="theme-icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg id="theme-icon-sun" viewBox="0 0 24 24" hidden><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
         </button>
@@ -83,6 +84,10 @@
         <!-- 无边框原生桌面窗口控制按钮（仅 pywebview 桌面窗口显示） -->
         <div id="win-controls" class="win-controls" hidden>
           <span class="win-sep"></span>
+          <button id="win-lock-size" class="win-btn" title="锁定/解锁窗口尺寸（防止误拉伸四边与四角）">
+            <svg id="win-lock-icon-open" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.6"/></svg>
+            <svg id="win-lock-icon-closed" viewBox="0 0 24 24" hidden><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          </button>
           <button id="win-min" class="win-btn" title="最小化">
             <svg viewBox="0 0 24 24"><line x1="6" y1="12" x2="18" y2="12"/></svg>
           </button>
@@ -102,7 +107,7 @@
     <!-- 公众号排版专属皮肤工具栏 -->
     <div id="publish-bar" class="publish-bar" hidden>
       <div class="publish-bar-left">
-        <span class="publish-label">排版皮肤</span>
+        <span class="publish-label">公众号皮肤</span>
         <div id="skin-pills" class="skin-pills">
           <button class="skin-pill active" data-skin="business-blue">极简商务蓝</button>
           <button class="skin-pill" data-skin="warm-paper">暖纸书卷</button>
@@ -128,8 +133,10 @@
           <div class="ws-tabs" id="workspace-tabs"></div>
           <div class="ws-actions">
             <button id="btn-add-folder" class="btn btn-xs btn-soft" title="挂载任意本地目录">+ 文件夹</button>
-            <button id="btn-open-file" class="btn btn-xs btn-soft" title="打开任意单个 .md / .txt 文件">打开文件</button>
             <button id="btn-new-file" class="btn btn-xs btn-accent-soft" title="新建 Markdown 文档">+ 新建</button>
+            <button id="btn-open-file" class="icon-btn ws-open-single-btn" title="打开单个 .md / .txt 文件（不挂载整个文件夹）">
+              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+            </button>
           </div>
         </div>
 
@@ -143,7 +150,10 @@
 
         <div id="file-tree-panel" class="file-tree-panel">
           <div id="recent-block" class="recent-block" hidden>
-            <div class="panel-title">最近打开</div>
+            <div class="panel-title-row">
+              <span class="panel-title">最近打开</span>
+              <button id="btn-clear-recent" class="link-btn-xs" title="清空最近列表（绝不删除硬盘原文件）">清空</button>
+            </div>
             <div id="recent-list" class="recent-list"></div>
           </div>
           <div class="panel-title-row">
@@ -160,6 +170,9 @@
       <section class="editor-stage" id="editor-stage">
         <div id="editor-pane" class="editor-pane">
           <div id="editor-toolbar" class="editor-toolbar">
+            <button id="btn-undo" class="tb-hist-btn" title="撤回 (Ctrl+Z)" disabled>↶</button>
+            <button id="btn-redo" class="tb-hist-btn" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷</button>
+            <span class="tb-sep"></span>
             <button data-md="h1" title="一级标题">H1</button>
             <button data-md="h2" title="二级标题">H2</button>
             <span class="tb-sep"></span>
@@ -183,6 +196,11 @@
                 <button data-md="task">可点击待办清单 (- [ ])</button>
                 <button data-md="quote">引用块 (&gt; 引用)</button>
                 <button data-md="hr">分割线 (---)</button>
+                <div class="dropdown-sep"></div>
+                <div class="menu-group-label">精美标号与结构</div>
+                <button data-md="circleList">圆圈标号清单 (① ② ③)</button>
+                <button data-md="numList01">杂志双位序号 (01. 02. 03.)</button>
+                <button data-md="pinList">重点标注清单 (📌 / 💡)</button>
                 <div class="dropdown-sep"></div>
                 <div class="menu-group-label">提示卡片（Callout）</div>
                 <button data-md="calloutTip">提示卡片 · TIP（绿）</button>
@@ -221,8 +239,53 @@
                 <button data-md="math">KaTeX · 块级数学公式</button>
               </div>
             </div>
+
+            <span class="tb-spacer"></span>
+            <button id="btn-toggle-toolbox" class="tb-toolbox-btn" title="展开/收起常用符号、精美标号与快捷键速查抽屉">
+              <span>☑️ 符号</span>
+              <span class="tb-caret">▾</span>
+            </button>
           </div>
-          <textarea id="md-editor" class="md-editor" spellcheck="false" placeholder="在左侧点选任意 Markdown / TXT 文件，或将文件拖入窗口..."></textarea>
+
+          <!-- 可折叠：常用符号、精美标号与快捷键速查抽屉（默认收起保持沉浸） -->
+          <div id="editor-toolbox" class="editor-toolbox" hidden>
+            <div class="toolbox-row">
+              <span class="toolbox-label">常用符号</span>
+              <div id="toolbox-symbols" class="toolbox-chips"></div>
+            </div>
+            <div class="toolbox-row">
+              <span class="toolbox-label">精美标号</span>
+              <div id="toolbox-markers" class="toolbox-chips"></div>
+            </div>
+            <div class="toolbox-row toolbox-shortcuts-row">
+              <span class="toolbox-label">快捷速查</span>
+              <div id="toolbox-shortcuts" class="toolbox-shortcut-chips"></div>
+              <button id="btn-toolbox-more-sc" class="link-btn-xs">自定义全部</button>
+            </div>
+          </div>
+
+          <div class="editor-canvas-wrap">
+            <textarea id="md-editor" class="md-editor" spellcheck="false" placeholder="开始专注码字吧！输入 / 随时唤出无痛格式与标号菜单，划选文字自动弹出排版气泡..."></textarea>
+            <!-- 行内斜杠命令悬浮面板（输入 / 触发，全程手不离键盘） -->
+            <div id="slash-menu" class="slash-menu" hidden>
+              <div class="slash-menu-head">
+                <span id="slash-menu-hint">输入关键词筛选（如：待办 / 标号 / 提示 / 表格）</span>
+                <span class="slash-kbd-tip">↑↓ 选择 · Enter 插入 · Esc 关闭</span>
+              </div>
+              <div id="slash-menu-list" class="slash-menu-list"></div>
+            </div>
+            <!-- 划词迷你排版气泡（写完顺手一划，无痛美化格式/标号） -->
+            <div id="selection-bubble" class="selection-bubble" hidden>
+              <button data-bubble="bold" title="加粗"><b>B</b></button>
+              <button data-bubble="mark" title="荧光高亮">高亮</button>
+              <button data-bubble="quote" title="转为引用">引用</button>
+              <span class="bubble-sep"></span>
+              <button data-bubble="todo" title="转为待办清单">☑️ 待办</button>
+              <button data-bubble="circle" title="转为 ① ② ③ 标号">①②③</button>
+              <button data-bubble="num01" title="转为 01. 02. 序号">01.</button>
+              <button data-bubble="pin" title="行首加 📌 重点">📌</button>
+            </div>
+          </div>
         </div>
 
         <div id="split-resizer" class="split-resizer" title="拖拽调整分屏比例"></div>
@@ -235,9 +298,9 @@
                 <h2>DeskMD · 小桌 Markdown 工作台</h2>
                 <p>从左侧选择工作区文件，或将电脑上任意 <code>.md</code> / <code>.txt</code> 文件直接拖入窗口即可预览与编辑。</p>
                 <div class="empty-tips">
-                  <span>双向同步滚动 + 实时高亮定位</span>
-                  <span>Ctrl+V 粘图自动存相对路径</span>
-                  <span>自定义快捷键与极简模块开关</span>
+                  <span>输入 / 无痛插格式与标号</span>
+                  <span>6 套联动美学主题 + 独立选中色</span>
+                  <span>完整多步撤回 + 低内存极速小窗</span>
                 </div>
               </div>
             </article>
@@ -265,6 +328,8 @@
         <span id="stat-words">0 字</span>
         <span class="stat-dot">·</span>
         <span id="stat-readtime">约 1 分钟阅读</span>
+        <span class="stat-dot">·</span>
+        <span class="stat-tip">按 <code>/</code> 快捷插格式</span>
       </div>
       <div class="status-right">
         <button id="stat-sync-pill" class="stat-pill active" title="点击快速开关双向同步滚动">同步滚动: 开</button>
@@ -320,7 +385,7 @@
     </div>
   </div>
 
-  <!-- 4 标签设置中心 -->
+  <!-- 4 标签设置中心（人性化重排：一眼看懂，上手即用） -->
   <div id="settings-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-settings">
       <div class="modal-header">
@@ -328,72 +393,87 @@
         <button id="btn-close-settings" class="icon-btn">×</button>
       </div>
       <div class="settings-tabs">
-        <button class="settings-tab active" data-stab="appearance">外观与阅读</button>
-        <button class="settings-tab" data-stab="features">功能模块开关</button>
-        <button class="settings-tab" data-stab="shortcuts">自定义快捷键</button>
+        <button class="settings-tab active" data-stab="appearance">外观与字体</button>
+        <button class="settings-tab" data-stab="features">写作与效率</button>
+        <button class="settings-tab" data-stab="shortcuts">快捷键</button>
         <button class="settings-tab" data-stab="system">系统与预览</button>
       </div>
 
       <div class="modal-body settings-body">
-        <!-- Tab 1: 外观与阅读 -->
+        <!-- Tab 1: 外观与字体 -->
         <div class="settings-pane" data-spane="appearance">
           <div class="settings-section">
-            <div class="settings-section-title">全界面主题风格（6 套精选，实时生效并持久保存）</div>
+            <div class="settings-section-title">全界面美学主题（联动更换底色、标题、引用样式与正文字色）</div>
             <div class="theme-grid" id="theme-grid">
               <button class="theme-card" data-themeopt="light">
                 <span class="theme-swatch" style="background:linear-gradient(135deg,#f7f6f2 50%,#2563eb 50%)"></span>
-                <span>温润纸感</span>
+                <span class="theme-meta"><b>温润纸感</b><small>清雅靛蓝</small></span>
               </button>
               <button class="theme-card" data-themeopt="sepia">
-                <span class="theme-swatch" style="background:linear-gradient(135deg,#f4ecd8 50%,#a16207 50%)"></span>
-                <span>护眼羊皮纸</span>
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#efe6d0 50%,#9a5b13 50%)"></span>
+                <span class="theme-meta"><b>护眼羊皮纸</b><small>古铜书卷</small></span>
               </button>
               <button class="theme-card" data-themeopt="mint">
-                <span class="theme-swatch" style="background:linear-gradient(135deg,#eef6f1 50%,#15803d 50%)"></span>
-                <span>青岚护眼绿</span>
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#e9f4ed 50%,#15803d 50%)"></span>
+                <span class="theme-meta"><b>青岚护眼绿</b><small>竹青清新</small></span>
               </button>
               <button class="theme-card" data-themeopt="dark">
-                <span class="theme-swatch" style="background:linear-gradient(135deg,#0d0f14 50%,#60a5fa 50%)"></span>
-                <span>深邃夜读</span>
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#0d1117 50%,#60a5fa 50%)"></span>
+                <span class="theme-meta"><b>深邃夜读</b><small>冰川霓蓝</small></span>
               </button>
               <button class="theme-card" data-themeopt="nord">
-                <span class="theme-swatch" style="background:linear-gradient(135deg,#2e3440 50%,#88c0d0 50%)"></span>
-                <span>北欧冷灰</span>
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#242933 50%,#88c0d0 50%)"></span>
+                <span class="theme-meta"><b>北欧冷灰</b><small>极光胶囊</small></span>
               </button>
               <button class="theme-card" data-themeopt="dracula">
-                <span class="theme-swatch" style="background:linear-gradient(135deg,#191622 50%,#a78bfa 50%)"></span>
-                <span>午夜紫罗兰</span>
+                <span class="theme-swatch" style="background:linear-gradient(135deg,#171323 50%,#c084fc 50%)"></span>
+                <span class="theme-meta"><b>午夜紫罗兰</b><small>柔紫珊瑚</small></span>
               </button>
             </div>
           </div>
 
           <div class="settings-section">
-            <div class="setting-row-inline">
-              <div>
-                <div class="switch-title">打开工作台默认视图</div>
-                <div class="switch-desc">若无上次记忆时生效（日常会严格保持你上次调整好的视图）</div>
-              </div>
-              <div class="segmented segmented-sm">
-                <button class="seg-btn" data-defview="read">阅读预览</button>
-                <button class="seg-btn" data-defview="split">分屏编辑</button>
-                <button class="seg-btn" data-defview="write">专注写作</button>
-              </div>
+            <div class="settings-section-title">阅读与写作字体（精选 6 款，简洁不繁杂）</div>
+            <div class="font-grid" id="font-grid">
+              <button class="font-card" data-fontopt="sans">
+                <span class="font-sample" style="font-family:var(--font-sans)">永</span>
+                <span>现代黑体</span>
+              </button>
+              <button class="font-card" data-fontopt="serif">
+                <span class="font-sample" style="font-family:var(--font-serif)">永</span>
+                <span>书卷宋体</span>
+              </button>
+              <button class="font-card" data-fontopt="kai">
+                <span class="font-sample" style="font-family:var(--font-kai)">永</span>
+                <span>优雅楷体</span>
+              </button>
+              <button class="font-card" data-fontopt="fangsong">
+                <span class="font-sample" style="font-family:var(--font-fangsong)">永</span>
+                <span>仿宋文稿</span>
+              </button>
+              <button class="font-card" data-fontopt="round">
+                <span class="font-sample" style="font-family:var(--font-round)">永</span>
+                <span>圆润手账</span>
+              </button>
+              <button class="font-card" data-fontopt="mono">
+                <span class="font-sample" style="font-family:var(--font-mono)">Aa</span>
+                <span>极客等宽</span>
+              </button>
             </div>
-            <div class="setting-row-inline">
-              <div>
-                <div class="switch-title">正文字体风格</div>
-                <div class="switch-desc">切换预览区排版气质</div>
-              </div>
-              <div class="segmented segmented-sm">
-                <button class="seg-btn" data-fontopt="sans">现代无衬线</button>
-                <button class="seg-btn" data-fontopt="serif">书卷宋体</button>
-                <button class="seg-btn" data-fontopt="mono">极客等宽</button>
-              </div>
+            <div id="font-live-preview" class="font-live-preview">
+              ☑️ 实时预览：写字时不用分心想格式，写完自然优雅。 DeskMD 2026
             </div>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">编辑区同步使用所选字体</div>
+                <div class="switch-desc">开启后，左侧码字与右侧预览保持同款字体气质；关闭则编辑区保留等宽字体</div>
+              </div>
+              <input type="checkbox" id="opt-editor-font-sync" class="toggle-switch" />
+            </label>
             <div class="setting-row-inline">
               <div>
                 <div class="switch-title">正文字号：<span id="val-fontsize">15.5px</span></div>
-                <div class="switch-desc">拖动即时调节预览与编辑舒适度</div>
+                <div class="switch-desc">拖动即时调节阅读舒适度</div>
               </div>
               <input type="range" id="opt-fontsize" min="13" max="20" step="0.5" value="15.5" class="range-slider" />
             </div>
@@ -404,54 +484,73 @@
               </div>
               <input type="range" id="opt-lineheight" min="1.5" max="2.2" step="0.05" value="1.82" class="range-slider" />
             </div>
+            <div class="setting-row-inline">
+              <div>
+                <div class="switch-title">首次启动默认界面</div>
+                <div class="switch-desc">平时会记住你上次关闭时的视图，仅首次打开时按此设置</div>
+              </div>
+              <div class="segmented segmented-sm">
+                <button class="seg-btn" data-defview="read">纯阅读</button>
+                <button class="seg-btn" data-defview="split">左右分屏</button>
+                <button class="seg-btn" data-defview="write">沉浸写作</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Tab 2: 功能模块开关 -->
+        <!-- Tab 2: 写作与效率 -->
         <div class="settings-pane" data-spane="features" hidden>
           <div class="settings-section">
-            <div class="settings-section-title">排版与发布组件（不需要时一键关闭，界面更纯粹）</div>
+            <div class="settings-section-title">沉浸式无痛写作助手</div>
             <label class="switch-row">
-              <div><div class="switch-title">公众号排版模式</div><div class="switch-desc">顶栏「公众号排版」标签与多套皮肤栏</div></div>
-              <input type="checkbox" id="opt-wechat-mode" class="toggle-switch" checked />
+              <div><div class="switch-title">行内 <code>/</code> 斜杠命令菜单</div><div class="switch-desc">打字时敲 <code>/</code> 即可键盘快速插入待办、标号（①②③ / 01.）、提示卡与表格</div></div>
+              <input type="checkbox" id="opt-slash-menu" class="toggle-switch" checked />
             </label>
             <label class="switch-row">
-              <div><div class="switch-title">小红书卡片皮肤与高清长图导出</div><div class="switch-desc">「小红书卡片」皮肤及菜单中的 PNG 长图导出</div></div>
-              <input type="checkbox" id="opt-xhs-skin" class="toggle-switch" checked />
+              <div><div class="switch-title">智能回车续写 &amp; 划词排版气泡</div><div class="switch-desc">列表/待办/圆圈序号回车自动续写，划选文字弹出迷你条一键套格式</div></div>
+              <input type="checkbox" id="opt-smart-list" class="toggle-switch" checked />
             </label>
             <label class="switch-row">
-              <div><div class="switch-title">顶栏「复制富文本」按钮</div><div class="switch-desc">只做知识库阅读时可隐藏，减少顶栏视觉元素</div></div>
-              <input type="checkbox" id="opt-wechat-copy" class="toggle-switch" checked />
+              <div><div class="switch-title">打字机居中模式</div><div class="switch-desc">写长文时自动把当前输入行保持在视野中央</div></div>
+              <input type="checkbox" id="opt-typewriter" class="toggle-switch" />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">显示编辑器顶部格式栏</div><div class="switch-desc">习惯 <code>/</code> 命令和快捷键后可关闭，写作视野更干净</div></div>
+              <input type="checkbox" id="opt-editor-toolbar" class="toggle-switch" checked />
             </label>
           </div>
 
           <div class="settings-section">
-            <div class="settings-section-title">效率与交互增强（全开关可控）</div>
+            <div class="settings-section-title">阅读、多文档与同步体验</div>
             <div class="setting-row-inline">
               <div>
-                <div class="switch-title">单窗口多文件打开方式</div>
-                <div class="switch-desc">全部都在同一个窗口内打开，杜绝多窗口与卡死</div>
+                <div class="switch-title">打开多个文档的方式</div>
+                <div class="switch-desc">始终复用同一个低内存窗口，不会多开卡顿</div>
               </div>
               <div class="segmented segmented-sm">
                 <button class="seg-btn active" data-multimode="tabs">多标签页</button>
-                <button class="seg-btn" data-multimode="single">单文件覆盖</button>
+                <button class="seg-btn" data-multimode="single">单页切换</button>
               </div>
             </div>
             <label class="switch-row">
-              <div><div class="switch-title">编辑 ↔ 预览双向同步滚动</div><div class="switch-desc">滚动左侧 Markdown 时，右侧预览精准跟随对应段落</div></div>
+              <div><div class="switch-title">编辑与预览双向同步滚动</div><div class="switch-desc">滚动一侧时，另一侧精准跟随到对应段落</div></div>
               <input type="checkbox" id="opt-sync-scroll" class="toggle-switch" checked />
             </label>
             <label class="switch-row">
-              <div><div class="switch-title">指向/光标实时定位标注（Spotlight）</div><div class="switch-desc">鼠标指向或光标落在某行 Markdown 时，预览对应块显眼高亮；点预览反向跳源行</div></div>
+              <div><div class="switch-title">鼠标悬停预览定位高亮</div><div class="switch-desc">鼠标指向某行时右侧轻柔标出对应段落，移开立即消失，减少视觉疲劳</div></div>
               <input type="checkbox" id="opt-live-spotlight" class="toggle-switch" checked />
             </label>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">自动保存与防丢备份</div>
             <label class="switch-row">
-              <div><div class="switch-title">智能自动保存（停顿自动落盘，未命名草稿自动建档）</div><div class="switch-desc">可自定义保存间隔、默认草稿路径与异地副本备份路径</div></div>
+              <div><div class="switch-title">停顿自动保存（写完即落盘）</div><div class="switch-desc">停笔片刻自动写入原文件；未命名草稿会自动建档防丢失</div></div>
               <input type="checkbox" id="opt-auto-save" class="toggle-switch" checked />
             </label>
             <div class="autosave-config-box">
               <div class="autosave-row">
-                <span class="autosave-label">自动保存停顿间隔</span>
+                <span class="autosave-label">停顿多久自动保存</span>
                 <div class="segmented segmented-sm">
                   <button class="seg-btn" data-asinterval="1">1 秒</button>
                   <button class="seg-btn active" data-asinterval="2">2 秒</button>
@@ -459,14 +558,14 @@
                 </div>
               </div>
               <div class="autosave-row">
-                <span class="autosave-label">默认草稿保存目录</span>
+                <span class="autosave-label">未命名草稿默认保存目录</span>
                 <div class="path-picker-row">
                   <input id="opt-default-savedir" class="field-input field-input-sm" type="text" readonly placeholder="未设置" />
                   <button id="btn-pick-savedir" class="btn btn-xs btn-soft">选择目录</button>
                 </div>
               </div>
               <div class="autosave-row">
-                <span class="autosave-label">保存时同步备份目录（可选）</span>
+                <span class="autosave-label">保存时顺便多存一份副本（可选）</span>
                 <div class="path-picker-row">
                   <input id="opt-backup-dir" class="field-input field-input-sm" type="text" readonly placeholder="留空表示仅保存原文件" />
                   <button id="btn-pick-backupdir" class="btn btn-xs btn-soft">选择目录</button>
@@ -474,82 +573,186 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">界面精简（不需要的功能可一键藏起来）</div>
             <label class="switch-row">
-              <div><div class="switch-title">一键「排版整理 &amp; 去 AI 味质检」按钮</div><div class="switch-desc">中英文自动补空格、清理多余空行、检测常见 AI 套话</div></div>
+              <div><div class="switch-title">公众号排版模式</div><div class="switch-desc">顶栏「公众号排版」标签与 5 套发布皮肤</div></div>
+              <input type="checkbox" id="opt-wechat-mode" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">小红书卡片与长图导出</div><div class="switch-desc">小红书卡片皮肤及菜单中的 PNG 长图导出</div></div>
+              <input type="checkbox" id="opt-xhs-skin" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">顶栏「复制富文本」按钮</div><div class="switch-desc">纯本地记笔记时可关闭，让顶栏更清爽</div></div>
+              <input type="checkbox" id="opt-wechat-copy" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">顶栏「导出与定位」菜单</div><div class="switch-desc">包含另存为、导出 HTML / PDF / PNG 及定位文件夹，不用时可隐藏</div></div>
+              <input type="checkbox" id="opt-export-menu" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">顶栏「极速小窗切换」按钮</div><div class="switch-desc">控制顶栏快捷切入极速预览小窗的图标按钮显隐</div></div>
+              <input type="checkbox" id="opt-quick-preview-btn" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">顶栏「大纲目录 (TOC)」按钮</div><div class="switch-desc">不需要经常切换大纲栏时可隐藏，仍可用快捷键呼出</div></div>
+              <input type="checkbox" id="opt-toc-btn" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">顶栏「锁定窗口尺寸」锁图标</div><div class="switch-desc">隐藏顶栏锁图标让右上角更简洁（仍可在「系统与预览」中锁定尺寸）</div></div>
+              <input type="checkbox" id="opt-win-lock-btn" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">移除侧栏文件夹/文件前弹窗确认</div><div class="switch-desc">开启后右键移除会二次确认防误删（勾选「下次不再提醒」后自动关闭）</div></div>
+              <input type="checkbox" id="opt-remove-confirm" class="toggle-switch" checked />
+            </label>
+            <label class="switch-row">
+              <div><div class="switch-title">一键「中文排版整理 &amp; 去 AI 味质检」按钮</div><div class="switch-desc">自动补中英文空格、清理多余空行并提示常见 AI 套话</div></div>
               <input type="checkbox" id="opt-unslop-helper" class="toggle-switch" checked />
             </label>
             <label class="switch-row">
-              <div><div class="switch-title">显示底部状态栏</div><div class="switch-desc">展示行列号、字数、阅读时长及同步滚动快捷开关</div></div>
+              <div><div class="switch-title">底部字数与状态栏</div><div class="switch-desc">展示行列号、字数、阅读时长与快捷开关</div></div>
               <input type="checkbox" id="opt-status-bar" class="toggle-switch" checked />
             </label>
             <label class="switch-row">
-              <div><div class="switch-title">显示编辑器格式工具栏</div><div class="switch-desc">熟悉快捷键后可隐藏，扩大写作视野</div></div>
-              <input type="checkbox" id="opt-editor-toolbar" class="toggle-switch" checked />
-            </label>
-            <label class="switch-row">
-              <div><div class="switch-title">专注打字机模式</div><div class="switch-desc">打字时保持当前编辑区域位于视野中央</div></div>
-              <input type="checkbox" id="opt-typewriter" class="toggle-switch" />
-            </label>
-            <label class="switch-row">
-              <div><div class="switch-title">同时管理与预览 <code>.txt</code> 纯文本文件</div><div class="switch-desc">工作区树、秒搜与右键菜单均支持 <code>.txt</code></div></div>
+              <div><div class="switch-title">同时管理 <code>.txt</code> 纯文本文件</div><div class="switch-desc">侧边栏、全文秒搜与右键预览一并支持 <code>.txt</code></div></div>
               <input type="checkbox" id="opt-txt-files" class="toggle-switch" checked />
             </label>
           </div>
         </div>
 
-        <!-- Tab 3: 自定义快捷键 -->
+        <!-- Tab 3: 快捷键 -->
         <div class="settings-pane" data-spane="shortcuts" hidden>
           <div class="settings-section">
-            <div class="panel-title-row" style="padding:0 0 10px">
-              <span class="settings-section-title" style="margin:0">点击右侧按键胶囊后，直接按下你想改的新组合键</span>
+            <div class="panel-title-row" style="padding:0 0 8px">
+              <span class="settings-section-title" style="margin:0">点击右侧按钮后，直接按下想改的新组合键（Esc 取消）</span>
               <button id="btn-reset-shortcuts" class="link-btn">恢复默认快捷键</button>
+            </div>
+            <div class="shortcut-static-note">
+              内置编辑快捷键：<code>Ctrl+Z</code> 撤回 · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> 重做 · <code>Ctrl+B</code> 加粗 · <code>Ctrl+I</code> 斜体 · <code>/</code> 呼出快捷排版菜单
             </div>
             <div id="shortcuts-list" class="shortcuts-list"></div>
           </div>
         </div>
 
-        <!-- Tab 4: 系统与预览 -->
+        <!-- Tab 4: 系统与预览（合并极速小窗 + 空格预览 + 备用 QuickLook，一眼看懂零负担） -->
         <div class="settings-pane" data-spane="system" hidden>
+          <div class="settings-section">
+            <div class="settings-section-title">文件快速预览引擎（统一入口，二选一随时切换）</div>
+            <div class="setting-row-inline">
+              <div>
+                <div class="switch-title">空格键与外部直览使用引擎</div>
+                <div class="switch-desc">推荐 DeskMD 自带极速小窗（低内存、免装插件）；也保留 QuickLook 作为备用</div>
+              </div>
+              <div class="segmented segmented-sm">
+                <button class="seg-btn active" data-pengine="deskmd">DeskMD 小窗（推荐）</button>
+                <button class="seg-btn" data-pengine="quicklook">QuickLook 备用</button>
+              </div>
+            </div>
+
+            <div id="preview-engine-deskmd-box">
+              <label class="switch-row">
+                <div>
+                  <div class="switch-title">文件夹选中 <code>.md</code> / <code>.txt</code> 按空格键直览</div>
+                  <div class="switch-desc">在文件夹按 <code>Space</code> 秒弹 DeskMD 极速小窗，再按 <code>Space</code> 或 <code>Esc</code> 立即收起并回到原文件夹（不影响其他类型文件）</div>
+                </div>
+                <input type="checkbox" id="opt-space-preview" class="toggle-switch" checked />
+              </label>
+              <label class="switch-row">
+                <div>
+                  <div class="switch-title">双击 / 右键打开优先走紧凑小窗</div>
+                  <div class="switch-desc">自动浮到最前并获取焦点，按 <code>Esc</code> 即可直接退出；点右上角可一键进入完整编辑</div>
+                </div>
+                <input type="checkbox" id="opt-quick-mini" class="toggle-switch" checked />
+              </label>
+            </div>
+
+            <div id="preview-engine-ql-box" class="ql-fallback-box" hidden>
+              <div class="switch-desc" style="margin-bottom:8px">当前已切为备用模式：DeskMD 将不再拦截文件夹空格键，由第三方 QuickLook 负责空格预览。</div>
+              <button id="sys-btn-quicklook" class="btn btn-soft btn-xs">启动本机 QuickLook</button>
+            </div>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">锁定窗口尺寸（禁止四边/四角拖拽缩放）</div>
+                <div class="switch-desc">默认可从窗口四个边和四个角自由拉大/拉小并自适应布局；锁定后可防误触，也可点击顶栏锁图标随时切换</div>
+              </div>
+              <input type="checkbox" id="opt-lock-window-size" class="toggle-switch" />
+            </label>
+          </div>
+
           <div id="settings-win-section" class="settings-section">
-            <div class="settings-section-title">Windows 系统直览、右键与默认打开方式</div>
+            <div class="settings-section-title">Windows 右键菜单与默认打开关联</div>
             <div id="sys-status-bar" class="sys-status-bar">正在检测系统状态...</div>
             <div class="sys-action-grid">
-              <button id="sys-btn-context-menu" class="btn btn-soft btn-sm">注册右键极速预览 (.md / .txt)</button>
-              <button id="sys-btn-quicklook" class="btn btn-soft btn-sm">启动 QuickLook（空格渲染直览）</button>
-              <button id="sys-btn-default-md" class="btn btn-primary btn-sm">设为 .md 默认打开软件</button>
+              <button id="sys-btn-context-menu" class="btn btn-primary btn-sm">注册右键极速小窗预览 (.md/.txt)</button>
+              <button id="sys-btn-default-md" class="btn btn-soft btn-sm">设为 .md 默认打开软件</button>
               <button id="sys-btn-default-txt" class="btn btn-soft btn-sm">设为 .txt 默认打开软件</button>
               <button id="sys-btn-shortcuts" class="btn btn-soft btn-sm">重建桌面 &amp; 开始菜单图标</button>
-              <button id="sys-btn-explorer-preview" class="btn btn-soft btn-sm">切换文件夹窗格纯文本预览</button>
             </div>
             <div class="sys-sub-actions">
               <button id="sys-btn-win-default-apps" class="link-btn">打开 Windows 默认应用设置</button>
+              <button id="sys-btn-explorer-preview" class="link-btn">切换文件夹窗格纯文本预览</button>
               <button id="sys-btn-reset-txt" class="link-btn">恢复 .txt 系统默认</button>
               <button id="sys-btn-unreg-menu" class="link-btn">移除右键菜单</button>
-            </div>
-            <div class="sys-tip-box">
-              <strong>关于渲染预览说明：</strong><br/>
-              • 在文件夹选中 <code>.md</code> 按 <strong>空格键</strong>（QuickLook）或 <strong>双击 / 右键极速预览</strong>（DeskMD）看到的都是<strong>精美渲染后的排版效果</strong>。<br/>
-              • Windows 文件夹自带的右侧窗格仅支持纯文本显示，如你不喜欢看到原格式，点击上方「切换文件夹窗格纯文本预览」即可关闭；若希望右侧窗格本身也渲染 HTML，后续可按需启用微软 PowerToys。
             </div>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <span class="tb-hint" style="margin-right:auto">所有配置自动持久化保存，跨 Windows / Mac 通用</span>
+        <button id="btn-reset-all-settings" class="link-btn" style="margin-right:auto" title="恢复所有界面偏好并重新显示被隐藏的默认工作区（绝不删文档）">恢复全部默认设置</button>
+        <span class="tb-hint">设置即时生效并自动保存</span>
         <button id="btn-done-settings" class="btn btn-primary btn-sm">完成</button>
       </div>
     </div>
   </div>
 
-  <!-- 文件右键快捷菜单（打开 / 定位文件夹路径 / 复制路径 / 关闭标签） -->
+  <!-- 文件 / 工作区右键快捷菜单 -->
   <div id="file-context-menu" class="context-menu" hidden>
     <button data-ctx="open">打开文档</button>
     <button data-ctx="reveal">打开所在文件夹（定位路径）</button>
     <div class="dropdown-sep"></div>
     <button data-ctx="copy-path">复制完整路径</button>
-    <button data-ctx="copy-name">复制文件名</button>
+    <button data-ctx="copy-name">复制名称</button>
     <button id="ctx-close-tab" data-ctx="close-tab" hidden>关闭此标签页</button>
+    <button id="ctx-remove-item" data-ctx="remove-item" class="ctx-danger" hidden>从侧边栏移除（不删硬盘文件）</button>
+  </div>
+
+  <!-- 侧边栏安全移除确认弹窗（支持下次不再提醒） -->
+  <div id="confirm-remove-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>确认从侧边栏移除</h3>
+        <button id="btn-close-confirm-remove" class="icon-btn">×</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-remove-desc" class="confirm-desc">确定从侧边栏移除该项吗？</p>
+        <p class="confirm-safe-tip">安全说明：此操作仅从 DeskMD 侧边栏列表移除，<strong>绝不会删除你硬盘里的原文件或文件夹</strong>。</p>
+        <label class="confirm-skip-row">
+          <input type="checkbox" id="confirm-remove-skip" />
+          <span>下次不再提醒（之后右键移除直接生效）</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="confirm-remove-cancel" class="btn btn-soft btn-sm">取消</button>
+        <button id="confirm-remove-ok" class="btn btn-primary btn-sm">确认移除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 无边框桌面窗口 8 向隐形缩放热区（四边+四角，锁定时自动隐藏） -->
+  <div id="win-resize-handles" class="win-resize-handles" hidden>
+    <div class="rz-edge rz-n" data-rz="n"></div>
+    <div class="rz-edge rz-s" data-rz="s"></div>
+    <div class="rz-edge rz-w" data-rz="w"></div>
+    <div class="rz-edge rz-e" data-rz="e"></div>
+    <div class="rz-corner rz-nw" data-rz="nw"></div>
+    <div class="rz-corner rz-ne" data-rz="ne"></div>
+    <div class="rz-corner rz-sw" data-rz="sw"></div>
+    <div class="rz-corner rz-se" data-rz="se"></div>
   </div>
 
   <!-- Toast 轻提示 -->

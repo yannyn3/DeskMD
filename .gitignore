@@ -16,6 +16,8 @@ __pycache__/
 Thumbs.db
 MEETING_BOARD.md
 AGENTS.md
+CLAUDE.md
+PROJECT_HANDOFF.md
 setup_quicklook_and_integrate.ps1
 fetch_vendors.ps1
 欢迎与功能演示.md
