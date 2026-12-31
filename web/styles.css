@@ -740,7 +740,7 @@ html, body {
 }
 .editor-toolbar button:hover { background: var(--bg-hover); color: var(--text-primary); }
 .tb-mark-btn { background: rgba(250, 204, 21, 0.22) !important; color: #854d0e !important; }
-[data-theme="dark"] .tb-mark-btn { color: #fde047 !important; }
+[data-dark="1"] .tb-mark-btn { color: #fde047 !important; }
 .tb-dropdown { position: relative; flex-shrink: 0; }
 .tb-drop-trigger { font-weight: 500; }
 .tb-drop-accent { color: var(--accent) !important; background: var(--accent-soft) !important; font-weight: 600; }
@@ -1057,10 +1057,6 @@ html, body {
 .md-callout-warning .md-callout-title { color: #b45309; }
 .md-callout-important { border-left-color: #e11d48; background: rgba(225, 29, 72, 0.09); }
 .md-callout-important .md-callout-title { color: #be123c; }
-[data-theme="dark"] .md-callout-tip .md-callout-title { color: #4ade80; }
-[data-theme="dark"] .md-callout-note .md-callout-title { color: #60a5fa; }
-[data-theme="dark"] .md-callout-warning .md-callout-title { color: #fbbf24; }
-[data-theme="dark"] .md-callout-important .md-callout-title { color: #fb7185; }
 
 .md-badge {
   display: inline-block;
@@ -1137,8 +1133,6 @@ html, body {
 /* 5 套排版皮肤 */
 .skin-business-blue .md-preview h1 { border-bottom: 2px solid #2563eb; color: #1e3a8a; }
 .skin-business-blue .md-preview h2 { padding-left: 11px; border-left: 4px solid #2563eb; color: #1e40af; }
-[data-theme="dark"] .skin-business-blue .md-preview h1,
-[data-theme="dark"] .skin-business-blue .md-preview h2 { color: #93c5fd; }
 
 .skin-warm-paper { background: #fbf8f1 !important; color: #2f2a24; }
 .skin-warm-paper .md-preview { color: #2f2a24; }
