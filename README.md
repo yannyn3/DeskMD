@@ -1,15 +1,16 @@
 <div align="center">
   <img src="docs/images/icon.png" width="96" height="96" alt="DeskMD Logo" />
   <h1>DeskMD</h1>
-  <p><strong>轻量、高颜值、跨平台的本地 Markdown 桌面工作台（Windows &amp; macOS）</strong></p>
+  <p><strong>轻量、高颜值、支持 MCP AI Agent 联动的跨平台离线 Markdown 桌面工作台（Windows &amp; macOS M1+）</strong></p>
   <p>
     <a href="https://yannyn3.github.io/DeskMD/"><strong>宣传官网 (GitHub Pages)</strong></a> ·
-    <a href="https://github.com/yannyn3/DeskMD/releases/latest"><strong>直接下载 Windows / Mac 版</strong></a> ·
+    <a href="https://github.com/yannyn3/DeskMD/releases/latest"><strong>直接下载 Windows / Mac M1 版</strong></a> ·
     <a href="docs/DEVELOPMENT.md"><strong>开发文档</strong></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-v2.5.0-2563eb?style=flat-square" alt="Version" />
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-06b6d4?style=flat-square" alt="Platform" />
+    <img src="https://img.shields.io/badge/version-v2.8.0-2563eb?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20M1+-06b6d4?style=flat-square" alt="Platform" />
+    <img src="https://img.shields.io/badge/MCP-Stdio%20JSON--RPC%202.0-8b5cf6?style=flat-square" alt="MCP Ready" />
     <img src="https://img.shields.io/badge/backend-Zero--Dep%20Python%20Stdlib-16a34a?style=flat-square" alt="Zero Dep" />
     <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License" />
   </p>
@@ -39,19 +40,20 @@
 
 ---
 
-## 核心特性
+## 核心特性（v2.8.0）
 
-- **极低内存、零臃肿依赖**：后端采用纯 Python 标准库 `ThreadingHTTPServer`（不依赖 FastAPI/Uvicorn），前端对 Mermaid（3.3MB）、KaTeX、html2canvas 实施**按需懒加载**，普通文档阅读/写作内存占用大幅下降。
-- **无边框原生桌面窗口**：基于 `pywebview`（Windows WebView2 / macOS WKWebView），彻底消除双层系统标题栏，内置统一矢量 SVG 图标与极细滚动条。
-- **像素级精准同步滚动 & 指向标注（Spotlight）**：基于 `marked.lexer` 精确行号映射 + 隐藏折行镜像层，鼠标指向或光标停在任意折行 Markdown 上，右侧预览精准高亮对应块；点预览反向跳回源行。
-- **多工作区秒切 & 记忆上次状态**：内置工作区一键切换 + 系统原生目录/文件选择器 + 全局秒搜（`Ctrl+K`）+ 右侧 TOC 大纲；下次打开自动恢复上次主题、视图、工作区、打开文档、分屏比例与滚动位置。
-- **智能自动保存（可指定路径与备份副本）**：支持自定义自动保存停顿间隔（1s / 2s / 5s）、指定默认草稿保存目录（空白写作自动建档不丢稿），并可选配置同步备份副本目录与原生「另存为」。
-- **丰富编辑工具栏 & 小众玩法**：
-  - **高频信息块**：4 色 Callout 提示卡片（`TIP` / `NOTE` / `WARNING` / `IMPORTANT`）、预览区可直接点击勾选回写原文的待办清单、YAML 文档头、时间戳、尾注、会议复盘模板、表格可视化增删行列编辑器。
-  - **进阶小众玩法**：`==荧光高亮==`、折叠抽屉 `<details>`、立体快捷键 `<kbd>`、彩色状态徽章 `[[badge:green:已完成]]`、渐变进度条 `[[progress:88% 进度]]`、双栏对比卡、汉字注音 `<ruby>` 与上下标、5 种离线 Mermaid 图表 + KaTeX 数学公式。
-- **公众号 / 自媒体一键排版（可在设置中一键关闭保持极简）**：内置 5 套排版皮肤（极简商务蓝、暖纸书卷、极客暗码、清新杂志、小红书卡片），支持全内联 CSS 富文本一键复制、独立 HTML、打印 PDF、2x 高清长图 PNG。
-- **粘贴截图自动存本地相对路径**：编辑区 `Ctrl+V` 直接粘贴截图，自动保存至当前文档同级 `assets/` 目录并插入相对路径链接，迁移不丢图。
-- **支持 `.md` 与 `.txt` 纯文本**：Windows 内置右键「用 DeskMD 极速预览」、默认打开方式管理与桌面/开始菜单快捷方式生成。
+- **后台托盘休眠 & 开机静默自启**：原生 Win32 系统托盘常驻，支持自由配置点 `×` 最小化到托盘或直接退出；隐藏托盘后自动挂起 WebView2 并回收工作集省内存，开机 `--minimized` 静默常驻，双击/空格预览毫秒直出。
+- **内置零依赖 MCP 版（支持 AI Agent 调用）**：支持 `DeskMD.exe --mcp`（及 macOS `DeskMD --mcp`）标准 `stdio` JSON-RPC 2.0 协议，提供 7 个工具（`list_workspaces`、`list_files`、`search_notes`、`read_note`、`create_note`、`write_note`、`open_in_deskmd`），严格锁定已授权工作区白名单；设置中心内提供**一键复制给 Agent 自动安装**指令，直接粘贴发给 Antigravity / Claude / Cursor / Codex 即可自动配好。
+- **段落感心流写作引擎**：
+  - **自动折行紧、回车段距疏**：同一段落内自动折行保持紧凑连贯，按回车换行自动拉开呼吸段距，并采用增量 Diff 局部更新保证长文顺滑；
+  - **行级轻语法层次 & 段聚焦**：写作区默认以克制配色区分标题/引用/已完成待办/分割线，底部状态栏一键开启「段聚焦」让当前段落清晰、上下文柔淡；
+  - **中文免切输入法斜杠 & 智能配对**：中文输入法下敲 `／` 或 `、、` 直接呼出 38 项排版菜单；支持 `「」「」` `【】` `（）` `《》` `“”` `()` `` ` `` 自动配对、划词包裹、成对退格与列表 `Tab`/`Shift+Tab` 缩进；
+  - **文档内查找替换 & 快捷切笔记**：内置 `Ctrl+F` / `Ctrl+H` 查找替换（支持 `Ctrl+Z` 撤回全部替换）、`Ctrl+P` 模糊秒切文件，以及可自定义的 `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+1~9` 多笔记切换快捷键。
+- **5 分区双栏检索设置中心**：左侧清晰导航 + 顶部实时搜索框，零学习成本直达所有外观、写作、精简、快捷键与后台/MCP 配置。
+- **极低内存、零臃肿依赖**：后端采用纯 Python 标准库 `ThreadingHTTPServer`（常驻约 28.5 MB），Mermaid、KaTeX、html2canvas 全部按需懒加载。
+- **6 套昼夜莫兰迪护眼主题 & 6 款精选字体**：温润纸感、护眼羊皮纸、青岚护眼绿、深邃夜读、北欧冷灰、午夜紫罗兰联动换色，独立撞色选中与鼠标移开即消指向标注。
+- **拖图/粘图自动存本地 `assets/` & 公众号一键富文本**：`Ctrl+V` 粘图或直接拖入本地图片自动存相对路径；内置 5 套公众号/小红书排版皮肤与全内联 CSS 富文本一键复制、HTML/PDF/2x 长图导出。
+- **支持 `.md` 与 `.txt` 纯文本**：Windows 内置文件夹/桌面空格键直览、右键「用 DeskMD 极速预览」、默认打开方式管理与桌面/开始菜单快捷方式生成。
 
 ---
 
@@ -61,8 +63,8 @@
 
 | 平台 | 下载包 | 使用方式 |
 | :--- | :--- | :--- |
-| **Windows (x64)** | `DeskMD-v2.5.0-Windows-x64.zip` | 解压后双击 `DeskMD.exe` 即可运行（依赖系统自带 WebView2） |
-| **macOS** | `DeskMD-v2.5.0-macOS.zip` | 解压后将 `DeskMD.app` 拖入「应用程序」文件夹双击打开 |
+| **Windows (x64)** | `DeskMD-v2.8.0-Windows-x64.zip` | 解压后双击 `DeskMD.exe` 即可运行（依赖系统自带 WebView2） |
+| **macOS Apple Silicon (M1+)** | `DeskMD-v2.8.0-macOS-AppleSilicon-M1.dmg` | 打开 `.dmg` 将 `DeskMD.app` 拖入「应用程序」（若首次被系统拦截，双击镜像内附带的一键修复脚本即可） |
 
 ---
 

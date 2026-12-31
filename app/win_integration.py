@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -127,11 +128,128 @@ def get_start_menu_programs_dir() -> Path:
     return Path.home()
 
 
+def get_autostart_status() -> bool:
+    if os.name == "nt":
+        val = _reg_get(r"Software\Microsoft\Windows\CurrentVersion\Run", "DeskMD")
+        return bool(val and val.strip())
+    if sys.platform == "darwin":
+        plist = Path.home() / "Library" / "LaunchAgents" / "com.yannyn3.deskmd.plist"
+        return plist.exists()
+    return False
+
+
+def set_autostart(enable: bool) -> dict[str, Any]:
+    """设置开机静默自启（--minimized 直接进后台托盘，不弹窗打扰，随时毫秒级预览）。"""
+    if os.name == "nt":
+        import winreg
+        run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        if enable:
+            exe = _find_deskmd_exe()
+            if exe:
+                cmd = f'"{exe}" --minimized'
+            else:
+                cmd = f'"{_pythonw_path()}" "{LAUNCHER_PY}" --minimized'
+            _reg_set(run_key, "DeskMD", cmd)
+            return {"ok": True, "enabled": True, "message": "已开启开机静默自启（开机直接驻留托盘，不弹窗打扰）", "status": get_integration_status()}
+        else:
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_ALL_ACCESS) as k:
+                    winreg.DeleteValue(k, "DeskMD")
+            except OSError:
+                pass
+            return {"ok": True, "enabled": False, "message": "已关闭开机自动启动", "status": get_integration_status()}
+
+    if sys.platform == "darwin":
+        plist = Path.home() / "Library" / "LaunchAgents" / "com.yannyn3.deskmd.plist"
+        if enable:
+            plist.parent.mkdir(parents=True, exist_ok=True)
+            app_bin = "/Applications/DeskMD.app/Contents/MacOS/DeskMD"
+            prog_args = (
+                f"<string>{app_bin}</string><string>--minimized</string>"
+                if Path(app_bin).exists()
+                else f"<string>{sys.executable}</string><string>{LAUNCHER_PY}</string><string>--minimized</string>"
+            )
+            plist.write_text(
+                f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.yannyn3.deskmd</string>
+  <key>ProgramArguments</key><array>{prog_args}</array>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+""",
+                encoding="utf-8",
+            )
+            return {"ok": True, "enabled": True, "message": "已开启 macOS 登录自启", "status": get_integration_status()}
+        else:
+            if plist.exists():
+                plist.unlink()
+            return {"ok": True, "enabled": False, "message": "已关闭 macOS 登录自启", "status": get_integration_status()}
+
+    return {"ok": False, "enabled": False, "message": "当前系统暂不支持自动配置开机自启"}
+
+
+def get_mcp_config_info() -> dict[str, Any]:
+    """生成当前机器开箱即用的 DeskMD MCP 配置 JSON（支持 Antigravity / Claude / Cursor / Codex）。"""
+    exe = _find_deskmd_exe()
+    if os.name == "nt" and exe:
+        cmd = str(exe)
+        args = ["--mcp"]
+    elif sys.platform == "darwin" and Path("/Applications/DeskMD.app/Contents/MacOS/DeskMD").exists():
+        cmd = "/Applications/DeskMD.app/Contents/MacOS/DeskMD"
+        args = ["--mcp"]
+    else:
+        cmd = sys.executable
+        args = [str((APP_ROOT / "app" / "mcp_server.py").resolve())]
+    snippet = {
+        "mcpServers": {
+            "deskmd": {
+                "command": cmd,
+                "args": args,
+            }
+        }
+    }
+    snippet_json = json.dumps(snippet, ensure_ascii=False, indent=2)
+    agent_install_prompt = (
+        "请帮我安装并配置本地 DeskMD MCP Server（零依赖 stdio 协议），让我可以直接通过你读写和检索本地 Markdown 笔记，并在 DeskMD 窗口中唤起预览。\n\n"
+        "【执行步骤】\n"
+        "1. 自动识别你当前所处的客户端/环境（Antigravity、Claude Code、Claude Desktop、Cursor、Codex、Windsurf 或 Alma 等），找到对应的 MCP 配置文件。\n"
+        "2. 将下面的 `deskmd` 配置安全合并进 `mcpServers`（保留我原有的其他 MCP 配置，不要覆盖删除）。\n"
+        "3. 如果支持命令行或重载检测，帮我验证 `deskmd` 是否能正常启动并响应 `list_workspaces`；完成后简明汇报配置文件路径与状态。\n\n"
+        "【DeskMD MCP 配置（可直接合并）】\n"
+        "```json\n"
+        f"{snippet_json}\n"
+        "```\n\n"
+        "【可用工具与安全边界】\n"
+        "- 7 个内置工具：list_workspaces、list_files、search_notes、read_note、create_note、write_note、open_in_deskmd\n"
+        "- 安全说明：仅允许读写 DeskMD 已挂载授权的工作区目录，禁止访问系统其他敏感路径。"
+    )
+    return {
+        "command": cmd,
+        "args": args,
+        "config_json": snippet,
+        "agent_install_prompt": agent_install_prompt,
+        "security_note": "安全边界：仅允许访问 DeskMD 已挂载的工作区目录",
+        "tools": [
+            "list_workspaces",
+            "list_files",
+            "search_notes",
+            "read_note",
+            "create_note",
+            "write_note",
+            "open_in_deskmd",
+        ],
+    }
+
+
 def get_integration_status() -> dict[str, Any]:
     if os.name != "nt":
         return {
             "platform": sys.platform,
             "is_windows": False,
+            "autostart_enabled": get_autostart_status(),
             "context_menu_md": False,
             "context_menu_txt": False,
             "explorer_preview_md": False,
@@ -147,6 +265,7 @@ def get_integration_status() -> dict[str, Any]:
     return {
         "platform": "windows",
         "is_windows": True,
+        "autostart_enabled": get_autostart_status(),
         "context_menu_md": _reg_exists(r"Software\Classes\SystemFileAssociations\.md\shell\DeskMDPreview"),
         "context_menu_txt": _reg_exists(r"Software\Classes\SystemFileAssociations\.txt\shell\DeskMDPreview"),
         "explorer_preview_md": (_reg_get(r"Software\Classes\.md", "PerceivedType") or "").lower() == "text",
@@ -291,7 +410,7 @@ def open_windows_default_apps() -> dict[str, Any]:
 
 
 def create_shortcuts() -> dict[str, Any]:
-    r"""在桌面 (D:\Desktop) 和开始菜单创建带专属图标的 DeskMD 快捷方式（优先直连原生 DeskMD.exe）。"""
+    """在桌面和开始菜单创建带专属图标的 DeskMD 快捷方式（优先直连原生 DeskMD.exe）。"""
     if os.name != "nt":
         return {"ok": False, "message": "仅 Windows 支持 .lnk；Mac 请运行 mac/制作_Mac桌面App.sh"}
 

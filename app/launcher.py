@@ -4,9 +4,18 @@ from __future__ import annotations
 import os
 import sys
 
-# ==================== 极速热路径（零重型导入，已有实例运行时 < 40ms 秒转并退出） ====================
+# ==================== 极速热路径（--mcp 直入 stdio 服务；已有实例运行时 < 40ms 秒转并退出） ====================
+if __name__ == "__main__" and "--mcp" in sys.argv:
+    if not getattr(sys, "frozen", False):
+        _root_mcp = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _root_mcp not in sys.path:
+            sys.path.insert(0, _root_mcp)
+    from app.mcp_server import run_mcp_stdio
+    raise SystemExit(run_mcp_stdio())
+
+
 def _fast_forward_if_running() -> bool:
-    if "--server-only" in sys.argv:
+    if "--server-only" in sys.argv or "--minimized" in sys.argv:
         return False
     quick_file = ""
     if "--quick" in sys.argv:
@@ -56,6 +65,7 @@ if __name__ == "__main__" and _fast_forward_if_running():
 import argparse
 import ctypes
 import ctypes.wintypes as wt
+import gc
 import json
 import socket
 import subprocess
@@ -456,7 +466,7 @@ def start_stdlib_server() -> threading.Thread:
     return t
 
 
-def launch_frameless_webview(url: str, quick: bool = False) -> bool:
+def launch_frameless_webview(url: str, quick: bool = False, start_hidden: bool = False) -> bool:
     try:
         import webview
     except ImportError:
@@ -469,6 +479,8 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
     init_ui = init_cfg.get("ui_settings", {})
     init_sess = init_cfg.get("session_state", {})
 
+    tray = None
+
     class WindowApi:
         def __init__(self) -> None:
             self._win = None
@@ -477,6 +489,8 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
             self._size_locked = bool(init_ui.get("lockWindowSize", False))
             self._dragging = False
             self._resizing = False
+            self._hidden_to_tray = bool(start_hidden)
+            self._webview_suspended = False
 
         def bind(self, win) -> None:
             self._win = win
@@ -484,16 +498,130 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
         def _hwnd(self) -> int:
             return get_own_hwnd(self._win)
 
+        def _find_webview2_control(self):
+            """安全定位 pywebview WinForms 内的 WebView2 控件（供托盘休眠降内存使用）。"""
+            if os.name != "nt" or not self._win:
+                return None
+            try:
+                native = getattr(self._win, "native", None)
+                if native is None:
+                    return None
+                stack = [native]
+                visited = 0
+                while stack and visited < 32:
+                    cur = stack.pop()
+                    visited += 1
+                    if hasattr(cur, "CoreWebView2") and getattr(cur, "CoreWebView2", None) is not None:
+                        return cur
+                    ctrls = getattr(cur, "Controls", None)
+                    if ctrls is not None:
+                        try:
+                            for child in ctrls:
+                                stack.append(child)
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+            return None
+
+        def _suspend_and_trim_bg(self) -> None:
+            """隐藏进托盘 450ms 后自动释放工作集并挂起 WebView2 渲染器，将后台常驻内存再压低 40%~60%。"""
+            if os.name != "nt":
+                return
+
+            def _worker() -> None:
+                time.sleep(0.45)
+                if not self._hidden_to_tray:
+                    return
+                try:
+                    native = getattr(self._win, "native", None)
+                    wv_ctrl = self._find_webview2_control()
+                    if native is not None and wv_ctrl is not None:
+                        try:
+                            from System import Action  # type: ignore
+
+                            def _do_suspend() -> None:
+                                try:
+                                    if not self._hidden_to_tray:
+                                        return
+                                    core = getattr(wv_ctrl, "CoreWebView2", None)
+                                    if core is not None and hasattr(core, "TrySuspendAsync"):
+                                        core.TrySuspendAsync()
+                                        self._webview_suspended = True
+                                except Exception:
+                                    pass
+
+                            if getattr(native, "InvokeRequired", False):
+                                native.BeginInvoke(Action(_do_suspend))
+                            else:
+                                _do_suspend()
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                try:
+                    gc.collect()
+                    k32 = ctypes.windll.kernel32
+                    k32.GetCurrentProcess.restype = ctypes.c_void_p
+                    k32.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+                    k32.SetProcessWorkingSetSize.restype = wt.BOOL
+                    k32.SetProcessWorkingSetSize(k32.GetCurrentProcess(), ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+                except Exception:
+                    pass
+
+            threading.Thread(target=_worker, name="DeskMD-MemTrim", daemon=True).start()
+
+        def resume_webview(self) -> None:
+            """唤醒窗口前瞬间恢复被休眠的 WebView2 渲染器（毫秒无白屏）。"""
+            if os.name != "nt" or not self._webview_suspended:
+                return
+            self._webview_suspended = False
+            try:
+                native = getattr(self._win, "native", None)
+                wv_ctrl = self._find_webview2_control()
+                if native is not None and wv_ctrl is not None:
+                    from System import Action  # type: ignore
+
+                    def _do_resume() -> None:
+                        try:
+                            core = getattr(wv_ctrl, "CoreWebView2", None)
+                            if core is not None and hasattr(core, "Resume"):
+                                core.Resume()
+                        except Exception:
+                            pass
+
+                    if getattr(native, "InvokeRequired", False):
+                        native.Invoke(Action(_do_resume))
+                    else:
+                        _do_resume()
+            except Exception:
+                pass
+
         def minimize(self) -> None:
             if self._win:
                 self._win.minimize()
 
-        def dismiss_quick(self) -> None:
-            """极速小窗按 Esc/Space 立即收起，并把焦点还给刚才的文件资源管理器。"""
+        def hide_to_tray(self) -> None:
+            """缩小并隐藏到系统托盘（自动休眠降内存，仍保持单实例毫秒热开与空格预览）。"""
+            self._hidden_to_tray = True
             if self._win:
-                self._win.minimize()
+                try:
+                    self._win.hide()
+                except Exception:
+                    self._win.minimize()
+            self._suspend_and_trim_bg()
+
+        def dismiss_quick(self) -> None:
+            """极速小窗按 Esc/Space 立即收起，自动瘦身降内存并把焦点还给刚才的文件资源管理器。"""
+            self._hidden_to_tray = True
+            if self._win:
+                try:
+                    self._win.hide()
+                except Exception:
+                    self._win.minimize()
             if watcher is not None:
                 watcher.restore_last_explorer()
+            self._suspend_and_trim_bg()
 
         def set_quick_state(self, active: bool) -> None:
             self._quick_active = bool(active)
@@ -679,8 +807,25 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
                 pass
 
         def close(self) -> None:
+            """按设置决定：隐藏到系统托盘（默认，保持毫秒级预览）或彻底退出程序。"""
+            try:
+                action = str(load_config().get("ui_settings", {}).get("closeAction", "tray")).lower()
+            except Exception:
+                action = "tray"
+            if action == "tray" and os.name == "nt":
+                self.hide_to_tray()
+                return
+            self.quit_app()
+
+        def quit_app(self) -> None:
+            if tray is not None:
+                tray.stop()
             if self._win:
-                self._win.destroy()
+                try:
+                    self._win.destroy()
+                except Exception:
+                    pass
+            os._exit(0)
 
     watcher = None
     api = WindowApi()
@@ -707,19 +852,21 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
         resizable=True,
         frameless=not is_mac,
         easy_drag=False,
+        hidden=bool(start_hidden),
         js_api=api,
         background_color="#F2F0EA",
     )
     api.bind(win)
 
-    # 线程安全唤醒回调：走 WinForms UI 线程安全恢复窗体（彻底根治后台唤醒 WebView2 白屏！）再定位到鼠标旁
+    # 线程安全唤醒回调：先恢复休眠的 WebView2，再走 WinForms UI 线程安全恢复窗体（零白屏）并定位到鼠标旁
     def _wake_and_position(mode: str) -> None:
         hwnd = api._hwnd()
+        api._hidden_to_tray = False
+        api.resume_webview()
         try:
-            # 1. 先让 pywebview 在 WinForms UI 线程安全 Restore + Show，唤醒休眠的 WebView2 渲染面！
             if win is not None:
-                win.restore()
                 win.show()
+                win.restore()
         except Exception:
             pass
 
@@ -735,13 +882,31 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
             move_and_resize_hwnd(hwnd, qx, qy, 820, 660, topmost_flash=True)
         else:
             api.set_quick_state(False)
+            api.resize_mode("full")
         bring_existing_window_to_front(hwnd)
 
     def _on_open_cb(_fpath: str, mode: str) -> None:
-        # 放独立微线程执行避免阻塞 HTTP 200 响应，前端 SSE/长轮询 <10ms 即收到文档！
         threading.Thread(target=_wake_and_position, args=(mode,), daemon=True).start()
 
     set_open_callback(_on_open_cb)
+
+    # Windows 原生系统托盘图标（零第三方依赖，点击/双击唤醒完整工作台，右键可退出）
+    if os.name == "nt":
+        try:
+            from app.win_tray import WinTrayIcon
+
+            def _tray_open() -> None:
+                enqueue_open_request("", "focus")
+                _wake_and_position("focus")
+
+            tray = WinTrayIcon(
+                icon_path=ICON_ICO if ICON_ICO.exists() else None,
+                on_open=_tray_open,
+                on_quit=api.quit_app,
+            )
+            tray.start()
+        except Exception:
+            tray = None
 
     # 启动低内存 Windows 文件夹/桌面空格键直览钩子
     if os.name == "nt":
@@ -777,6 +942,13 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
 
     def _on_loaded() -> None:
         hwnd = get_own_hwnd(win)
+        if start_hidden:
+            try:
+                win.hide()
+            except Exception:
+                pass
+            api._suspend_and_trim_bg()
+            return
         if quick and hwnd:
             move_and_resize_hwnd(hwnd, init_x, init_y, 820, 660, topmost_flash=True)
         bring_existing_window_to_front(hwnd)
@@ -801,8 +973,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="DeskMD 独立桌面工作台启动器")
     parser.add_argument("--quick", help="以极速预览浮窗打开指定 Markdown/TXT 文件")
     parser.add_argument("--server-only", action="store_true", help="仅启动本地服务不拉起窗口")
+    parser.add_argument("--minimized", action="store_true", help="开机静默启动并驻留系统托盘")
+    parser.add_argument("--mcp", action="store_true", help="以纯标准库 MCP Server (stdio) 模式运行")
     # 必须使用 parse_known_args：macOS 双击 .app 会自动注入 -psn_0_xxx 参数，parse_args 会直接闪退！
     args, unknown = parser.parse_known_args()
+
+    if args.mcp:
+        from app.mcp_server import run_mcp_stdio
+        return run_mcp_stdio()
 
     quick_file = args.quick
     if not quick_file and unknown:
@@ -843,7 +1021,7 @@ def main() -> int:
 
     use_frameless = (sys.platform != "darwin")
     frameless_url = build_url(quick_file, frameless=use_frameless)
-    if launch_frameless_webview(frameless_url, quick=bool(quick_file)):
+    if launch_frameless_webview(frameless_url, quick=bool(quick_file), start_hidden=bool(args.minimized and not quick_file)):
         os._exit(0)
 
     fallback_url = build_url(quick_file, frameless=False)

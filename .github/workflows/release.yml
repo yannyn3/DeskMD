@@ -24,7 +24,7 @@ jobs:
       - name: Package Windows Portable ZIP
         shell: pwsh
         run: |
-          $ver = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { 'v2.7.1' }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME } else { 'v2.8.0' }
           Compress-Archive -Path "dist/DeskMD/*" -DestinationPath "DeskMD-$ver-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
@@ -71,8 +71,8 @@ jobs:
           kill $PID || true
       - name: Package macOS Apple Silicon DMG
         run: |
-          VER="${GITHUB_REF_NAME:-v2.7.1}"
-          if [[ "$VER" != v* ]]; then VER="v2.7.1"; fi
+          VER="${GITHUB_REF_NAME:-v2.8.0}"
+          if [[ "$VER" != v* ]]; then VER="v2.8.0"; fi
           DMG_STAGE="dmg_stage"
           rm -rf "$DMG_STAGE"
           mkdir -p "$DMG_STAGE"

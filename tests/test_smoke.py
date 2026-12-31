@@ -75,7 +75,11 @@ def run_all() -> None:
     orig_cfg = load_config()
     try:
         code, payload, _ = http_req("GET", "/api/health")
-        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.7.1"
+        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.8.0"
+
+        code, mcp_info, _ = http_req("GET", "/api/mcp-info")
+        assert code == 200 and "mcpServers" in str(mcp_info.get("config_json", "")) and len(mcp_info.get("tools", [])) >= 7
+        assert "DeskMD MCP" in mcp_info.get("agent_install_prompt", "") and "--mcp" in mcp_info.get("agent_install_prompt", "")
 
         code, html, _ = http_req("GET", "/")
         assert code == 200 and "DeskMD" in html
@@ -93,9 +97,18 @@ def run_all() -> None:
         code, sres, _ = http_req("POST", "/api/session", {"lastView": "split", "splitRatio": 0.48, "toolboxExpanded": True})
         assert code == 200 and sres["ok"] is True
 
-        # 测试 v2.7 新字体与沉浸写作配置持久化
-        code, ures, _ = http_req("POST", "/api/settings", {"fontFamily": "kai", "applyFontToEditor": True, "enableSlashMenu": True, "enableSmartList": True, "quickOpenAsMini": True})
-        assert code == 200 and ures["ui_settings"]["fontFamily"] == "kai" and ures["ui_settings"]["applyFontToEditor"] is True
+        # 测试 v2.8 新字体、沉浸写作、关闭进托盘与自定义切笔记快捷键持久化
+        code, ures, _ = http_req("POST", "/api/settings", {
+            "fontFamily": "kai",
+            "applyFontToEditor": True,
+            "enableSlashMenu": True,
+            "enableSmartList": True,
+            "quickOpenAsMini": True,
+            "closeAction": "tray",
+            "shortcuts": {"nextTab": "Ctrl+Tab", "prevTab": "Ctrl+Shift+Tab"},
+        })
+        assert code == 200 and ures["ui_settings"]["fontFamily"] == "kai" and ures["ui_settings"]["closeAction"] == "tray"
+        assert ures["ui_settings"]["shortcuts"]["nextTab"] == "Ctrl+Tab"
 
         # 测试读写保存 + 粘图相对路径 + 侧栏添加/移除工作区与最近打开（不删磁盘原文件）
         with tempfile.TemporaryDirectory() as td:
@@ -134,7 +147,7 @@ def run_all() -> None:
         code, _, _ = http_req("GET", f"/api/file?path={q_hosts}")
         assert code == 403
 
-        print(f"ALL_V27_TESTS_PASSED | PYTHON_STDLIB_BACKEND_RSS_MB={current_rss_mb()}")
+        print(f"ALL_V28_TESTS_PASSED | PYTHON_STDLIB_BACKEND_RSS_MB={current_rss_mb()}")
     finally:
         srv.shutdown()
         srv.server_close()

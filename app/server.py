@@ -89,6 +89,10 @@ SKIP_DIRS = {
 DEFAULT_SHORTCUTS = {
     "save": "Ctrl+S",
     "search": "Ctrl+K",
+    "findReplace": "Ctrl+F",
+    "quickOpen": "Ctrl+P",
+    "nextTab": "Ctrl+Tab",
+    "prevTab": "Ctrl+Shift+Tab",
     "cycleView": "Ctrl+E",
     "toggleSidebar": "Ctrl+\\",
     "toggleToc": "Ctrl+Shift+O",
@@ -124,11 +128,15 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableUnslopHelper": True,
     "enableSlashMenu": True,
     "enableSmartList": True,
+    "enableEditorSyntax": True,
+    "enableAutoPairs": True,
+    "enableFocusMode": False,
     "applyFontToEditor": False,
     "quickOpenAsMini": True,
     "previewEngine": "deskmd",
     "enableSpacePreview": True,
     "lockWindowSize": False,
+    "closeAction": "tray",
     "defaultView": "split",
     "fontSize": 15.5,
     "lineHeight": 1.82,
@@ -504,7 +512,11 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/health":
-                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.7.1", "time": time.time()})
+                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.8.0", "time": time.time()})
+                return
+
+            if route == "/api/mcp-info":
+                self._send_json(win_integration.get_mcp_config_info())
                 return
 
             if route == "/api/workspaces":
@@ -1048,6 +1060,9 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 return
             if route == "/api/system/quicklook":
                 self._send_json(win_integration.launch_quicklook_if_installed())
+                return
+            if route == "/api/system/autostart":
+                self._send_json(win_integration.set_autostart(bool(body.get("enable", True))))
                 return
 
             self._send_error_json(404, f"未知接口: {route}")
