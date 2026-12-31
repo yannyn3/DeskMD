@@ -38,6 +38,13 @@ DATA_DIR = APP_ROOT / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA_DIR / "config.json"
 
+# 单实例瞬开回调与待打开队列（右键/双击 .md 时 < 80ms 瞬切渲染预览）
+_RUNTIME: dict[str, Any] = {"open_cb": None, "pending_open": None}
+
+
+def set_open_callback(cb) -> None:
+    _RUNTIME["open_cb"] = cb
+
 SKIP_DIRS = {
     ".git",
     "node_modules",
@@ -543,6 +550,12 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 self._send_file(asset, cache=False)
                 return
 
+            if route == "/api/open-poll":
+                item = _RUNTIME["pending_open"]
+                _RUNTIME["pending_open"] = None
+                self._send_json({"request": item})
+                return
+
             if route == "/api/settings":
                 cfg = load_config()
                 self._send_json({
@@ -768,6 +781,21 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 cfg["ui_settings"] = ui
                 save_config(cfg)
                 self._send_json({"ok": True, "ui_settings": ui})
+                return
+
+            if route == "/api/open-request":
+                fpath = str(body.get("file", "")).strip()
+                mode = str(body.get("mode", "quick"))
+                if fpath and Path(fpath).exists():
+                    fpath = register_external_file(fpath)
+                _RUNTIME["pending_open"] = {"file": fpath, "mode": mode, "ts": time.time()}
+                cb = _RUNTIME.get("open_cb")
+                if callable(cb):
+                    try:
+                        cb(fpath, mode)
+                    except Exception:
+                        pass
+                self._send_json({"ok": True})
                 return
 
             if route == "/api/session":

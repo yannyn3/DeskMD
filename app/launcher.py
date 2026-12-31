@@ -97,6 +97,25 @@ def start_stdlib_server() -> threading.Thread:
     return t
 
 
+def send_single_instance_open(quick_file: str | None) -> bool:
+    """若已有 DeskMD 实例在运行，直接发本地 1ms 通知瞬开该文件并置顶窗口，免去重复冷启动！"""
+    import json
+    import urllib.request
+
+    payload = json.dumps({"file": str(Path(quick_file).resolve()) if quick_file else "", "mode": "quick" if quick_file else "full"}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{BASE_URL}/api/open-request",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1.2) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
 def launch_frameless_webview(url: str, quick: bool = False) -> bool:
     try:
         import webview
@@ -146,6 +165,27 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
     )
     api.bind(win)
 
+    # 注册单实例回调：收到右键/双击新文件请求时，立刻唤醒窗口并前置，JS 侧毫秒级切换预览
+    from app.server import set_open_callback
+    import json as _json
+
+    def on_external_open(fpath: str, mode: str) -> None:
+        try:
+            win.restore()
+            win.show()
+            win.on_top = True
+            time.sleep(0.08)
+            win.on_top = False
+        except Exception:
+            pass
+        try:
+            js = f"window.__deskmdExternalOpen && window.__deskmdExternalOpen({_json.dumps(fpath)}, {_json.dumps(mode)});"
+            win.evaluate_js(js)
+        except Exception:
+            pass
+
+    set_open_callback(on_external_open)
+
     start_kwargs: dict = {"private_mode": False, "storage_path": str(PROFILE_DIR)}
     if os.name == "nt":
         start_kwargs["gui"] = "edgechromium"
@@ -171,14 +211,17 @@ def main() -> int:
         create_server(HOST, PORT).serve_forever()
         return 0
 
-    started_here = False
-    if not is_server_running():
-        started_here = True
-        start_stdlib_server()
-        for _ in range(30):
-            if is_server_running():
-                break
-            time.sleep(0.08)
+    # 若已有实例运行：毫秒级通知现有窗口瞬开目标文件并置顶，不再重复拉起进程！
+    if is_server_running():
+        if send_single_instance_open(quick_file):
+            return 0
+
+    started_here = True
+    start_stdlib_server()
+    for _ in range(30):
+        if is_server_running():
+            break
+        time.sleep(0.06)
 
     frameless_url = build_url(quick_file, frameless=True)
     if launch_frameless_webview(frameless_url, quick=bool(quick_file)):

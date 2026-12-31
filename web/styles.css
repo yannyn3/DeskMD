@@ -597,16 +597,49 @@ html, body {
 .preview-canvas.width-mobile { max-width: 440px; padding: 26px 22px 36px; }
 .preview-canvas.width-desktop { max-width: 840px; }
 
-/* 视图模式与禅模式 */
+/* 视图模式与禅模式（强制覆盖分屏拖拽残留的内联 flex，保证写作/阅读/专注模式优雅居中铺满） */
 .app-shell[data-view="read"] .editor-pane,
 .app-shell[data-view="read"] .split-resizer,
 .app-shell[data-view="publish"] .editor-pane,
-.app-shell[data-view="publish"] .split-resizer { display: none; }
+.app-shell[data-view="publish"] .split-resizer { display: none !important; }
+.app-shell[data-view="read"] .preview-pane,
+.app-shell[data-view="publish"] .preview-pane { flex: 1 1 100% !important; }
+
 .app-shell[data-view="write"] .preview-pane,
-.app-shell[data-view="write"] .split-resizer { display: none; }
+.app-shell[data-view="write"] .split-resizer { display: none !important; }
+.app-shell[data-view="write"] .editor-pane {
+  flex: 1 1 100% !important;
+  border-right: none;
+  background: var(--bg-app);
+  align-items: center;
+}
+.app-shell[data-view="write"] .editor-toolbar {
+  width: 100%;
+  max-width: 860px;
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  justify-content: center;
+}
+.app-shell[data-view="write"] .md-editor {
+  width: 100%;
+  max-width: 860px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 28px 44px 40vh;
+  font-size: 15px;
+  line-height: 1.9;
+  box-shadow: var(--shadow-sm);
+}
 
 .app-shell.zen-mode .sidebar-left,
 .app-shell.zen-mode .sidebar-right { display: none !important; }
+.app-shell.zen-mode[data-view="split"] .editor-stage {
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+}
 
 .app-shell.quick-mode .sidebar-left,
 .app-shell.quick-mode .editor-pane,

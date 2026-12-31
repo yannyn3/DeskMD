@@ -1789,6 +1789,12 @@
       }
     }
 
+    if (params.get("view")) {
+      setView(params.get("view"), false);
+    }
+    if (params.get("zen") === "1") {
+      setZenMode(true, false);
+    }
     if (params.get("open_settings") === "1") {
       $("settings-modal").hidden = false;
       const stab = params.get("stab");
@@ -1807,6 +1813,24 @@
       try {
         navigator.sendBeacon("/api/session", new Blob([JSON.stringify(state.sessionState)], { type: "application/json" }));
       } catch (_) {}
+    }
+  });
+
+  // 单实例瞬开接口（右键/双击新 .md 文件时毫秒级切入纯净渲染预览，按 Esc 退出极速预览）
+  window.__deskmdExternalOpen = async (fpath, mode) => {
+    if (fpath) {
+      if (mode === "quick") enterQuickMode(true);
+      else enterQuickMode(false);
+      await openFile(fpath, true);
+      showToast(`已瞬开：${fpath.split(/[\\/]/).pop()}`);
+    }
+  };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.quickMode && $("settings-modal").hidden && $("table-modal").hidden && $("newfile-modal").hidden) {
+      if (window.pywebview && window.pywebview.api) {
+        window.pywebview.api.minimize();
+      }
     }
   });
 

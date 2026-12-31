@@ -8,10 +8,30 @@ import sys
 from pathlib import Path
 from typing import Any
 
-APP_ROOT = Path(__file__).resolve().parent.parent
-ICON_ICO = APP_ROOT / "web" / "icon.ico"
+if getattr(sys, "frozen", False):
+    BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    APP_ROOT = Path(sys.executable).resolve().parent
+else:
+    APP_ROOT = Path(__file__).resolve().parent.parent
+    BUNDLE_ROOT = APP_ROOT
+
+ICON_ICO = BUNDLE_ROOT / "web" / "icon.ico"
 LAUNCHER_PY = APP_ROOT / "app" / "launcher.py"
 VBS_LAUNCHER = APP_ROOT / "双击启动_DeskMD桌面版.vbs"
+
+
+def _find_deskmd_exe() -> Path | None:
+    """优先使用已打包的原生 DeskMD.exe（自带专属图标，右键/任务栏不再出现 Python 图标，启动更快）。"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve()
+    candidates = [
+        APP_ROOT / "dist" / "DeskMD" / "DeskMD.exe",
+        APP_ROOT / "DeskMD.exe",
+    ]
+    for c in candidates:
+        if c.exists():
+            return c
+    return None
 QUICKLOOK_CANDIDATES = [
     Path(r"D:\软件\工具\QuickLook\QuickLook.exe"),
     Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "QuickLook" / "QuickLook.exe",
@@ -141,11 +161,16 @@ def get_integration_status() -> dict[str, Any]:
     }
 
 
-def _ensure_progid() -> str:
-    """注册 DeskMD.Document ProgID，供右键与默认打开方式复用。"""
-    pw = _pythonw_path()
-    cmd_quick = f'"{pw}" "{LAUNCHER_PY}" --quick "%1"'
-    icon_val = f'"{ICON_ICO}",0' if ICON_ICO.exists() else ""
+def _ensure_progid() -> tuple[str, str]:
+    """注册 DeskMD.Document ProgID，优先指向原生 DeskMD.exe 以展示专属图标并加速启动。"""
+    exe = _find_deskmd_exe()
+    if exe:
+        cmd_quick = f'"{exe}" --quick "%1"'
+        icon_val = f'"{exe}",0'
+    else:
+        pw = _pythonw_path()
+        cmd_quick = f'"{pw}" "{LAUNCHER_PY}" --quick "%1"'
+        icon_val = f'"{ICON_ICO}",0' if ICON_ICO.exists() else ""
 
     _reg_set(r"Software\Classes\DeskMD.Document", "", "DeskMD Markdown 文档")
     _reg_set(r"Software\Classes\DeskMD.Document", "FriendlyTypeName", "DeskMD Markdown 文档")
@@ -153,14 +178,13 @@ def _ensure_progid() -> str:
         _reg_set(r"Software\Classes\DeskMD.Document\DefaultIcon", "", icon_val)
     _reg_set(r"Software\Classes\DeskMD.Document\shell\open", "", "用 DeskMD 打开")
     _reg_set(r"Software\Classes\DeskMD.Document\shell\open\command", "", cmd_quick)
-    return cmd_quick
+    return cmd_quick, icon_val
 
 
 def register_context_menu(include_txt: bool = True) -> dict[str, Any]:
     if os.name != "nt":
         return {"ok": False, "message": "仅 Windows 支持右键注册，Mac 请使用 mac/ 目录脚本。"}
-    cmd_quick = _ensure_progid()
-    icon_val = str(ICON_ICO) if ICON_ICO.exists() else ""
+    cmd_quick, icon_val = _ensure_progid()
 
     exts = [".md", ".markdown", ".txt"] if include_txt else [".md", ".markdown"]
     for ext in exts:
@@ -169,11 +193,10 @@ def register_context_menu(include_txt: bool = True) -> dict[str, Any]:
         if icon_val:
             _reg_set(base, "Icon", icon_val)
         _reg_set(rf"{base}\command", "", cmd_quick)
-        # 同时写入 OpenWithProgids，让 Windows「打开方式」列表直接出现 DeskMD
         _reg_set(rf"Software\Classes\{ext}\OpenWithProgids", "DeskMD.Document", "")
 
     _notify_shell()
-    return {"ok": True, "message": "已注册右键「用 DeskMD 极速预览」（支持 .md / .txt）并加入打开方式列表", "status": get_integration_status()}
+    return {"ok": True, "message": "已注册右键「用 DeskMD 极速预览」（原生 DeskMD 图标，支持 .md / .txt）", "status": get_integration_status()}
 
 
 def unregister_context_menu() -> dict[str, Any]:
@@ -268,23 +291,33 @@ def open_windows_default_apps() -> dict[str, Any]:
 
 
 def create_shortcuts() -> dict[str, Any]:
-    r"""在桌面 (D:\Desktop) 和开始菜单创建带专属图标的 DeskMD 快捷方式。"""
+    r"""在桌面 (D:\Desktop) 和开始菜单创建带专属图标的 DeskMD 快捷方式（优先直连原生 DeskMD.exe）。"""
     if os.name != "nt":
         return {"ok": False, "message": "仅 Windows 支持 .lnk；Mac 请运行 mac/制作_Mac桌面App.sh"}
 
     desktop_lnk = get_desktop_dir() / "DeskMD.lnk"
     start_lnk = get_start_menu_programs_dir() / "DeskMD.lnk"
-    icon_arg = str(ICON_ICO) if ICON_ICO.exists() else ""
+    exe = _find_deskmd_exe()
+    if exe:
+        target_path = str(exe)
+        args_str = ""
+        work_dir = str(exe.parent)
+        icon_arg = f"{exe},0"
+    else:
+        target_path = "wscript.exe"
+        args_str = f'"{VBS_LAUNCHER}"'
+        work_dir = str(APP_ROOT)
+        icon_arg = f"{ICON_ICO},0" if ICON_ICO.exists() else ""
 
     ps = f"""
 $ws = New-Object -ComObject WScript.Shell
 foreach ($p in @("{desktop_lnk}", "{start_lnk}")) {{
   $s = $ws.CreateShortcut($p)
-  $s.TargetPath = "wscript.exe"
-  $s.Arguments = '"{VBS_LAUNCHER}"'
-  $s.WorkingDirectory = "{APP_ROOT}"
+  $s.TargetPath = "{target_path}"
+  $s.Arguments = '{args_str}'
+  $s.WorkingDirectory = "{work_dir}"
   $s.Description = "DeskMD 小桌 Markdown 独立桌面工作台"
-  if (Test-Path "{icon_arg}") {{ $s.IconLocation = "{icon_arg},0" }}
+  if ("{icon_arg}" -ne "") {{ $s.IconLocation = "{icon_arg}" }}
   $s.Save()
 }}
 """
@@ -292,7 +325,7 @@ foreach ($p in @("{desktop_lnk}", "{start_lnk}")) {{
     _notify_shell()
     return {
         "ok": True,
-        "message": f"已创建桌面快捷方式（{desktop_lnk}）与开始菜单入口（Win键搜 DeskMD 即出）",
+        "message": f"已创建原生图标快捷方式（{desktop_lnk} 与开始菜单）",
         "status": get_integration_status(),
     }
 
