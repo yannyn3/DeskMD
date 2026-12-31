@@ -783,6 +783,87 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "ui_settings": ui})
                 return
 
+            if route == "/api/open-external-url":
+                url = str(body.get("url", "")).strip()
+                if not url.lower().startswith(("http://", "https://", "mailto:")):
+                    self._send_error_json(400, "不支持的链接协议")
+                    return
+                import webbrowser
+                webbrowser.open(url)
+                self._send_json({"ok": True})
+                return
+
+            if route == "/api/resolve-link":
+                md_path = str(body.get("md_path", "")).strip()
+                href = str(body.get("href", "")).strip()
+                if not md_path or not href:
+                    self._send_error_json(400, "缺少路径参数")
+                    return
+                clean_href = urllib.parse.unquote(href.split("#", 1)[0]).strip()
+                base_dir = Path(md_path).resolve().parent
+                target = (base_dir / clean_href).resolve()
+                cfg = load_config()
+                if not is_path_allowed(target, cfg):
+                    self._send_error_json(403, "目标路径不在允许范围内")
+                    return
+                if not target.exists():
+                    self._send_error_json(404, f"未找到链接目标：{clean_href}")
+                    return
+                self._send_json({"ok": True, "path": str(target), "is_dir": target.is_dir()})
+                return
+
+            if route == "/api/export/html":
+                title = str(body.get("title") or "DeskMD导出文档")
+                html_str = str(body.get("html") or "")
+                init_dir = str(body.get("initial_dir") or "")
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                root.attributes("-topmost", True)
+                fp = filedialog.asksaveasfilename(
+                    title="导出独立 HTML 文件",
+                    initialdir=init_dir if init_dir and Path(init_dir).exists() else str(Path.home()),
+                    initialfile=f"{title}.html",
+                    defaultextension=".html",
+                    filetypes=[("HTML 网页文件", "*.html")],
+                )
+                root.destroy()
+                if not fp:
+                    self._send_json({"cancelled": True})
+                    return
+                Path(fp).write_text(html_str, encoding="utf-8")
+                self._send_json({"cancelled": False, "path": fp})
+                return
+
+            if route == "/api/export/png":
+                title = str(body.get("title") or "DeskMD长图")
+                data_url = str(body.get("data_url") or "")
+                init_dir = str(body.get("initial_dir") or "")
+                m = re.match(r"^data:image/png;base64,(.+)$", data_url, re.S)
+                if not m:
+                    self._send_error_json(400, "无效的 PNG 数据")
+                    return
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                root.attributes("-topmost", True)
+                fp = filedialog.asksaveasfilename(
+                    title="导出高清长图 (PNG)",
+                    initialdir=init_dir if init_dir and Path(init_dir).exists() else str(Path.home()),
+                    initialfile=f"{title}.png",
+                    defaultextension=".png",
+                    filetypes=[("PNG 图片", "*.png")],
+                )
+                root.destroy()
+                if not fp:
+                    self._send_json({"cancelled": True})
+                    return
+                Path(fp).write_bytes(base64.b64decode(m.group(1)))
+                self._send_json({"cancelled": False, "path": fp})
+                return
+
             if route == "/api/open-request":
                 fpath = str(body.get("file", "")).strip()
                 mode = str(body.get("mode", "quick"))

@@ -110,7 +110,13 @@ html, body {
 }
 .topbar-left { flex: 1; }
 .topbar-right { flex: 1; justify-content: flex-end; }
-.no-drag { -webkit-app-region: no-drag; }
+.drag-spacer {
+  flex: 1;
+  min-width: 18px;
+  height: 36px;
+  cursor: default;
+}
+.brand img, .brand span { pointer-events: none; }
 
 .brand {
   display: flex;
@@ -321,8 +327,8 @@ html, body {
   border-bottom: 1px solid var(--border);
 }
 .ws-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   background: var(--bg-subtle);
   padding: 3px;
@@ -330,6 +336,8 @@ html, body {
   margin-bottom: 8px;
 }
 .ws-tab {
+  flex: 1 1 30%;
+  min-width: 64px;
   border: none;
   background: transparent;
   color: var(--text-secondary);

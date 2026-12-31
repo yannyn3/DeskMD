@@ -122,6 +122,10 @@ def launch_frameless_webview(url: str, quick: bool = False) -> bool:
     except ImportError:
         return False
 
+    # 关键修复：只允许直接点击带 .pywebview-drag-region 的空白拖拽区触发窗口拖动，
+    # 绝不拦截/吞掉顶栏上任何按钮的点击事件！
+    webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
+
     class WindowApi:
         def __init__(self) -> None:
             self._win = None

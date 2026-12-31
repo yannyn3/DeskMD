@@ -1133,6 +1133,47 @@
       };
     });
 
+    // 预览区链接安全拦截：外部链接交系统浏览器打开（不劫持 DeskMD 窗口），相对 .md/.txt 链接直接在软件内跳转打开！
+    elPreview.querySelectorAll("a[href]").forEach((a) => {
+      const rawHref = (a.getAttribute("href") || "").trim();
+      if (!rawHref) return;
+      a.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (rawHref.startsWith("#")) {
+          const id = decodeURIComponent(rawHref.slice(1));
+          const target = elPreview.querySelector(`[id="${CSS.escape(id)}"]`) || Array.from(elPreview.querySelectorAll("h1,h2,h3,h4")).find((h) => h.textContent.trim() === id);
+          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+        if (/^(https?:|mailto:)/i.test(rawHref)) {
+          try {
+            await api("/api/open-external-url", { method: "POST", body: JSON.stringify({ url: rawHref }) });
+          } catch (_) {
+            window.open(rawHref, "_blank");
+          }
+          return;
+        }
+        if (state.currentFile) {
+          try {
+            const res = await api("/api/resolve-link", {
+              method: "POST",
+              body: JSON.stringify({ md_path: state.currentFile.path, href: rawHref }),
+            });
+            if (res.ok && res.path) {
+              if (res.is_dir) {
+                await api("/api/reveal", { method: "POST", body: JSON.stringify({ path: res.path }) });
+              } else {
+                await openFile(res.path, true);
+              }
+            }
+          } catch (err) {
+            showToast(`无法打开链接：${err.message}`);
+          }
+        }
+      };
+    });
+
     annotatePreviewBlocks(md);
     buildToc();
   }
@@ -1396,11 +1437,19 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  function exportHtml() {
+  async function exportHtml() {
     const title = state.currentFile ? state.currentFile.name.replace(/\.(md|txt)$/i, "") : "DeskMD导出文档";
     const full = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>body{max-width:820px;margin:32px auto;padding:0 20px;background:#faf9f6;}</style></head><body>${buildWeChatHtml()}</body></html>`;
-    downloadBlob(new Blob([full], { type: "text/html;charset=utf-8" }), `${title}.html`);
-    showToast("已导出独立 HTML");
+    try {
+      const res = await api("/api/export/html", {
+        method: "POST",
+        body: JSON.stringify({ title, html: full, initial_dir: state.currentFile ? state.currentFile.dir : state.uiSettings.defaultSaveDir }),
+      });
+      if (!res.cancelled && res.path) showToast(`已导出 HTML：${res.path.split(/[\\/]/).pop()}`);
+    } catch (_) {
+      downloadBlob(new Blob([full], { type: "text/html;charset=utf-8" }), `${title}.html`);
+      showToast("已导出独立 HTML");
+    }
   }
 
   async function exportPng() {
@@ -1412,13 +1461,18 @@
     clearSpotlight();
     try {
       const canvas = await window.html2canvas(elCanvas, { scale: 2, useCORS: true, backgroundColor: null });
-      canvas.toBlob((blob) => {
-        if (blob) {
-          const title = state.currentFile ? state.currentFile.name.replace(/\.(md|txt)$/i, "") : "DeskMD长图";
-          downloadBlob(blob, `${title}.png`);
-          showToast("高清长图已导出");
-        }
-      }, "image/png");
+      const title = state.currentFile ? state.currentFile.name.replace(/\.(md|txt)$/i, "") : "DeskMD长图";
+      const dataUrl = canvas.toDataURL("image/png");
+      try {
+        const res = await api("/api/export/png", {
+          method: "POST",
+          body: JSON.stringify({ title, data_url: dataUrl, initial_dir: state.currentFile ? state.currentFile.dir : state.uiSettings.defaultSaveDir }),
+        });
+        if (!res.cancelled && res.path) showToast(`高清长图已保存：${res.path.split(/[\\/]/).pop()}`);
+      } catch (_) {
+        canvas.toBlob((blob) => { if (blob) downloadBlob(blob, `${title}.png`); }, "image/png");
+        showToast("高清长图已导出");
+      }
     } finally {
       btns.forEach((b) => { b.style.display = ""; });
     }
@@ -1448,13 +1502,34 @@
   $("stat-spot-pill").onclick = () => saveUiSettings({ enableLiveSpotlight: !state.uiSettings.enableLiveSpotlight }, false, true);
   $("stat-zen-pill").onclick = () => setZenMode(!state.zenMode);
 
-  // 窗口控制（pywebview 无边框模式）
+  // 窗口控制（pywebview 无边框模式，只在拖拽空白区双击最大化，绝不干扰按钮）
   $("win-min").onclick = () => window.pywebview && window.pywebview.api.minimize();
   $("win-max").onclick = () => window.pywebview && window.pywebview.api.toggle_maximize();
   $("win-close").onclick = () => window.pywebview && window.pywebview.api.close();
-  $("topbar").addEventListener("dblclick", (e) => {
-    if (e.target.closest(".no-drag")) return;
-    if (window.pywebview && window.pywebview.api) window.pywebview.api.toggle_maximize();
+  document.querySelectorAll("#topbar .pywebview-drag-region").forEach((el) => {
+    el.addEventListener("dblclick", () => {
+      if (window.pywebview && window.pywebview.api) window.pywebview.api.toggle_maximize();
+    });
+  });
+
+  // 所有弹窗支持点击遮罩关闭 + 新建文档支持回车提交 + 编辑区 Tab 缩进
+  ["settings-modal", "table-modal", "newfile-modal"].forEach((mid) => {
+    $(mid).addEventListener("click", (e) => {
+      if (e.target === $(mid)) {
+        state.recordingShortcutKey = null;
+        $(mid).hidden = true;
+      }
+    });
+  });
+  $("newfile-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); $("newfile-confirm").click(); }
+  });
+  elEditor.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      insertAtCursor("  ");
+      onEditorChanged();
+    }
   });
 
   // 设置弹窗标签页切换
@@ -1827,8 +1902,11 @@
   };
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.quickMode && $("settings-modal").hidden && $("table-modal").hidden && $("newfile-modal").hidden) {
-      if (window.pywebview && window.pywebview.api) {
+    if (e.key === "Escape") {
+      if (!$("settings-modal").hidden && !state.recordingShortcutKey) { $("settings-modal").hidden = true; return; }
+      if (!$("table-modal").hidden) { $("table-modal").hidden = true; return; }
+      if (!$("newfile-modal").hidden) { $("newfile-modal").hidden = true; return; }
+      if (state.quickMode && window.pywebview && window.pywebview.api) {
         window.pywebview.api.minimize();
       }
     }
