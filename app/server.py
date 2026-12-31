@@ -1,0 +1,817 @@
+"""DeskMD — 零第三方服务依赖的极速低内存本地后端引擎（纯 Python 标准库 ThreadingHTTPServer）。"""
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+from datetime import datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+if not getattr(sys, "frozen", False):
+    _root_str = str(Path(__file__).resolve().parent.parent)
+    if _root_str not in sys.path:
+        sys.path.insert(0, _root_str)
+
+from app import win_integration
+
+# 兼容 PyInstaller 打包（_MEIPASS）与源码运行
+if getattr(sys, "frozen", False):
+    BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    APP_ROOT = Path(sys.executable).resolve().parent
+else:
+    APP_ROOT = Path(__file__).resolve().parent.parent
+    BUNDLE_ROOT = APP_ROOT
+
+WEB_DIR = BUNDLE_ROOT / "web"
+EXAMPLES_DIR = BUNDLE_ROOT / "examples"
+DATA_DIR = APP_ROOT / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+CONFIG_FILE = DATA_DIR / "config.json"
+
+SKIP_DIRS = {
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    ".next",
+    ".nuxt",
+    ".idea",
+    ".vscode",
+    "synced_backup",
+    "archived_removed",
+    "desktop_window_profile",
+}
+
+DEFAULT_SHORTCUTS = {
+    "save": "Ctrl+S",
+    "search": "Ctrl+K",
+    "cycleView": "Ctrl+E",
+    "toggleSidebar": "Ctrl+\\",
+    "toggleToc": "Ctrl+Shift+O",
+    "toggleZen": "Ctrl+Shift+Z",
+    "toggleTheme": "Ctrl+Shift+D",
+    "copyWechat": "Ctrl+Shift+C",
+    "newFile": "Ctrl+N",
+    "openSettings": "Ctrl+,",
+    "insertTable": "Ctrl+Shift+T",
+    "formatClean": "Ctrl+Shift+F",
+}
+
+DEFAULT_UI_SETTINGS: dict[str, Any] = {
+    "enableWechatMode": True,
+    "enableXhsSkin": True,
+    "enableWechatCopyBtn": True,
+    "enableTxtFiles": True,
+    "enableSyncScroll": True,
+    "enableLiveSpotlight": True,
+    "enableAutoSave": True,
+    "autoSaveIntervalSec": 2,
+    "defaultSaveDir": str((APP_ROOT / "notes").resolve()),
+    "backupCopyDir": "",
+    "enableStatusBar": True,
+    "enableEditorToolbar": True,
+    "enableTypewriter": False,
+    "enableUnslopHelper": True,
+    "defaultView": "split",
+    "fontSize": 15.5,
+    "lineHeight": 1.82,
+    "fontFamily": "sans",
+    "shortcuts": dict(DEFAULT_SHORTCUTS),
+}
+
+DEFAULT_SESSION_STATE: dict[str, Any] = {
+    "theme": "light",
+    "lastWorkspacePath": "",
+    "lastFilePath": "",
+    "lastView": "split",
+    "lastSkin": "business-blue",
+    "lastCanvasWidth": "desktop",
+    "sidebarCollapsed": False,
+    "tocCollapsed": False,
+    "zenMode": False,
+    "splitRatio": 0.48,
+    "editorScrollTop": 0,
+    "previewScrollTop": 0,
+    "expandedDirs": [],
+}
+
+
+def get_public_default_workspaces() -> list[dict[str, Any]]:
+    """开箱即用的跨平台通用默认工作区（零硬编码个人/公司隐私路径）。"""
+    home = Path.home()
+    docs = home / "Documents"
+    notes = APP_ROOT / "notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    items = [
+        {"id": "notes", "name": "我的笔记", "subtitle": "DeskMD/notes", "path": str(notes.resolve()), "badge": "默认"},
+    ]
+    if EXAMPLES_DIR.exists():
+        items.append({"id": "examples", "name": "示例文档", "subtitle": "Examples", "path": str(EXAMPLES_DIR.resolve()), "badge": "演示"})
+    if docs.exists():
+        items.append({"id": "docs", "name": "本机文档", "subtitle": "Documents", "path": str(docs.resolve()), "badge": "本机"})
+    return items
+
+
+def load_config() -> dict[str, Any]:
+    cfg: dict[str, Any] = {}
+    if CONFIG_FILE.exists():
+        try:
+            raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                cfg = raw
+        except Exception:
+            cfg = {}
+
+    cfg.setdefault("custom_workspaces", [])
+    cfg.setdefault("recent_files", [])
+    cfg.setdefault("allowed_external_files", [])
+    cfg.setdefault("use_public_defaults", True)
+
+    ui = dict(DEFAULT_UI_SETTINGS)
+    saved_ui = cfg.get("ui_settings") or {}
+    if isinstance(saved_ui, dict):
+        ui.update(saved_ui)
+    sc = dict(DEFAULT_SHORTCUTS)
+    if isinstance(saved_ui.get("shortcuts"), dict):
+        sc.update(saved_ui["shortcuts"])
+    ui["shortcuts"] = sc
+    cfg["ui_settings"] = ui
+
+    sess = dict(DEFAULT_SESSION_STATE)
+    saved_sess = cfg.get("session_state") or {}
+    if isinstance(saved_sess, dict):
+        sess.update(saved_sess)
+    cfg["session_state"] = sess
+    return cfg
+
+
+def save_config(cfg: dict[str, Any]) -> None:
+    tmp = CONFIG_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(CONFIG_FILE)
+
+
+def all_workspaces(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    customs = cfg.get("custom_workspaces", [])
+    base = customs if (customs and not cfg.get("use_public_defaults", True)) else (customs + get_public_default_workspaces())
+    items = []
+    seen = set()
+    for ws in base:
+        p = str(ws.get("path", "")).strip()
+        if not p:
+            continue
+        key = os.path.normcase(os.path.abspath(p))
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append({**ws, "exists": Path(p).exists()})
+    return items
+
+
+def active_exts(cfg: dict[str, Any]) -> set[str]:
+    if cfg.get("ui_settings", {}).get("enableTxtFiles", True):
+        return {".md", ".markdown", ".mdown", ".txt"}
+    return {".md", ".markdown", ".mdown"}
+
+
+def add_recent_file(cfg: dict[str, Any], file_path: str) -> None:
+    recent = [r for r in cfg.get("recent_files", []) if os.path.normcase(r) != os.path.normcase(file_path)]
+    recent.insert(0, file_path)
+    cfg["recent_files"] = recent[:25]
+
+
+def register_external_file(file_path: str) -> str:
+    p = Path(file_path).resolve()
+    cfg = load_config()
+    allowed = cfg.get("allowed_external_files", [])
+    s = str(p)
+    if s not in allowed:
+        allowed.insert(0, s)
+        cfg["allowed_external_files"] = allowed[:100]
+    add_recent_file(cfg, s)
+    save_config(cfg)
+    return s
+
+
+def is_path_allowed(target: Path, cfg: dict[str, Any]) -> bool:
+    try:
+        resolved = target.resolve()
+    except Exception:
+        return False
+
+    # 允许默认保存目录与备份目录
+    for extra_key in ("defaultSaveDir", "backupCopyDir"):
+        ep_str = str(cfg.get("ui_settings", {}).get(extra_key, "")).strip()
+        if ep_str:
+            try:
+                ep = Path(ep_str).resolve()
+                if resolved == ep or ep in resolved.parents:
+                    return True
+            except Exception:
+                pass
+
+    # 允许当前应用自带示例目录
+    for builtin_dir in (APP_ROOT, EXAMPLES_DIR):
+        try:
+            bd = builtin_dir.resolve()
+            if resolved == bd or bd in resolved.parents:
+                return True
+        except Exception:
+            pass
+
+    for ws in all_workspaces(cfg):
+        try:
+            root = Path(ws["path"]).resolve()
+            if resolved == root or root in resolved.parents:
+                return True
+        except Exception:
+            continue
+
+    for ext in cfg.get("allowed_external_files", []):
+        try:
+            ep = Path(ext).resolve()
+            if resolved == ep or ep.parent in resolved.parents or resolved.parent == ep.parent:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def build_tree(root: Path, base: Path, allowed_exts: set[str], depth: int = 0, max_depth: int = 6) -> list[dict[str, Any]]:
+    if depth > max_depth or not root.exists():
+        return []
+    nodes: list[dict[str, Any]] = []
+    try:
+        entries = sorted(root.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower()))
+    except PermissionError:
+        return []
+
+    for entry in entries:
+        name = entry.name
+        if name.startswith(".") and name not in {".github"}:
+            continue
+        if entry.is_dir():
+            if name in SKIP_DIRS:
+                continue
+            children = build_tree(entry, base, allowed_exts, depth + 1, max_depth)
+            if children:
+                nodes.append(
+                    {
+                        "type": "dir",
+                        "name": name,
+                        "path": str(entry),
+                        "rel": entry.relative_to(base).as_posix(),
+                        "children": children,
+                    }
+                )
+        elif entry.suffix.lower() in allowed_exts:
+            try:
+                st = entry.stat()
+                mtime, size = st.st_mtime, st.st_size
+            except OSError:
+                mtime, size = 0, 0
+            nodes.append(
+                {
+                    "type": "file",
+                    "name": name,
+                    "path": str(entry),
+                    "rel": entry.relative_to(base).as_posix(),
+                    "ext": entry.suffix.lower(),
+                    "mtime": mtime,
+                    "size": size,
+                }
+            )
+    return nodes
+
+
+def _pick_folder_dialog(title: str) -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    folder = filedialog.askdirectory(title=title)
+    root.destroy()
+    return folder or ""
+
+
+def _pick_file_dialog(title: str) -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    fp = filedialog.askopenfilename(
+        title=title,
+        filetypes=[("Markdown / 文本文件", "*.md *.markdown *.txt"), ("所有文件", "*.*")],
+    )
+    root.destroy()
+    return fp or ""
+
+
+def _save_as_dialog(initial_dir: str, initial_name: str) -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    fp = filedialog.asksaveasfilename(
+        title="另存为 Markdown / 文本文件",
+        initialdir=initial_dir if initial_dir and Path(initial_dir).exists() else str(Path.home()),
+        initialfile=initial_name or "新建文档.md",
+        defaultextension=".md",
+        filetypes=[("Markdown 文件", "*.md"), ("纯文本文件", "*.txt"), ("所有文件", "*.*")],
+    )
+    root.destroy()
+    return fp or ""
+
+
+def _mirror_backup(target: Path, content: str, cfg: dict[str, Any]) -> str | None:
+    bdir_str = str(cfg.get("ui_settings", {}).get("backupCopyDir", "")).strip()
+    if not bdir_str:
+        return None
+    try:
+        bdir = Path(bdir_str).resolve()
+        bdir.mkdir(parents=True, exist_ok=True)
+        dest = bdir / target.name
+        if os.path.normcase(str(dest)) == os.path.normcase(str(target)):
+            return None
+        tmp = dest.with_suffix(dest.suffix + ".bak_tmp")
+        tmp.write_text(content, encoding="utf-8")
+        tmp.replace(dest)
+        return str(dest)
+    except Exception:
+        return None
+
+
+class DeskMDHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # 静音正常访问日志，减少 IO 与内存开销
+        return
+
+    def _send_json(self, data: Any, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_error_json(self, status: int, detail: str) -> None:
+        self._send_json({"detail": detail}, status=status)
+
+    def _send_file(self, path: Path, cache: bool = False) -> None:
+        if not path.exists() or not path.is_file():
+            self._send_error_json(404, "资源不存在")
+            return
+        data = path.read_bytes()
+        ctype, _ = mimetypes.guess_type(str(path))
+        if path.suffix.lower() == ".js":
+            ctype = "application/javascript; charset=utf-8"
+        elif path.suffix.lower() == ".css":
+            ctype = "text/css; charset=utf-8"
+        elif path.suffix.lower() == ".svg":
+            ctype = "image/svg+xml"
+        elif path.suffix.lower() == ".html":
+            ctype = "text/html; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=86400" if cache else "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path
+        qs = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
+
+        try:
+            if route == "/":
+                self._send_file(WEB_DIR / "index.html", cache=False)
+                return
+            if route.startswith("/static/"):
+                rel = urllib.parse.unquote(route[len("/static/"):]).lstrip("/")
+                target = (WEB_DIR / rel).resolve()
+                if WEB_DIR.resolve() not in target.parents and target != WEB_DIR.resolve():
+                    self._send_error_json(403, "非法静态路径")
+                    return
+                self._send_file(target, cache=("/vendor/" in route))
+                return
+
+            if route == "/api/health":
+                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.5.0", "time": time.time()})
+                return
+
+            if route == "/api/workspaces":
+                cfg = load_config()
+                recent = []
+                for rf in cfg.get("recent_files", []):
+                    p = Path(rf)
+                    if p.exists() and p.is_file():
+                        recent.append({"name": p.name, "path": str(p), "parent": p.parent.name})
+                self._send_json({"workspaces": all_workspaces(cfg), "recent_files": recent[:12]})
+                return
+
+            if route == "/api/tree":
+                ws_path = qs.get("workspace_path", "")
+                cfg = load_config()
+                root = Path(ws_path).resolve()
+                if not is_path_allowed(root, cfg):
+                    self._send_error_json(403, "未授权访问该目录")
+                    return
+                if not root.exists():
+                    self._send_error_json(404, "工作区目录不存在")
+                    return
+                self._send_json({"root": str(root), "tree": build_tree(root, root, active_exts(cfg))})
+                return
+
+            if route == "/api/search":
+                ws_path = qs.get("workspace_path", "")
+                q = qs.get("q", "").strip()
+                limit = min(120, max(1, int(qs.get("limit", "40") or 40)))
+                cfg = load_config()
+                root = Path(ws_path).resolve()
+                if not is_path_allowed(root, cfg):
+                    self._send_error_json(403, "未授权访问该目录")
+                    return
+                terms = [t.lower() for t in q.split() if t.strip()]
+                if not root.exists() or not terms:
+                    self._send_json({"query": q, "count": 0, "results": []})
+                    return
+                exts = active_exts(cfg)
+                results: list[dict[str, Any]] = []
+                for folder, dirs, names in os.walk(root):
+                    dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+                    for name in names:
+                        p = Path(folder) / name
+                        if p.suffix.lower() not in exts:
+                            continue
+                        rel = p.relative_to(root).as_posix()
+                        name_match = all(t in rel.lower() for t in terms)
+                        snippets: list[dict[str, Any]] = []
+                        try:
+                            if p.stat().st_size <= 2_500_000:
+                                text = p.read_text(encoding="utf-8-sig", errors="replace")
+                                for idx, line in enumerate(text.splitlines(), 1):
+                                    low = line.lower()
+                                    if all(t in low for t in terms):
+                                        pos = low.find(terms[0])
+                                        start = max(0, pos - 36)
+                                        end = min(len(line), pos + 100)
+                                        snippets.append({"line": idx, "text": line[start:end].strip()})
+                                        if len(snippets) >= 3:
+                                            break
+                        except OSError:
+                            continue
+                        if name_match or snippets:
+                            results.append({"name": name, "path": str(p), "rel": rel, "name_match": name_match, "snippets": snippets})
+                            if len(results) >= limit:
+                                break
+                    if len(results) >= limit:
+                        break
+                results.sort(key=lambda r: (not r["name_match"], len(r["rel"])))
+                self._send_json({"query": q, "count": len(results), "results": results})
+                return
+
+            if route == "/api/file":
+                fpath = qs.get("path", "")
+                reg = qs.get("register", "false").lower() == "true"
+                target = Path(fpath).resolve()
+                cfg = load_config()
+                if reg and target.exists() and target.is_file() and target.suffix.lower() in {".md", ".markdown", ".mdown", ".txt"}:
+                    register_external_file(str(target))
+                    cfg = load_config()
+                if not is_path_allowed(target, cfg):
+                    self._send_error_json(403, "该文件路径不在已挂载工作区或允许列表中")
+                    return
+                if not target.exists() or not target.is_file():
+                    self._send_error_json(404, "文件不存在")
+                    return
+                content = target.read_text(encoding="utf-8-sig", errors="replace")
+                add_recent_file(cfg, str(target))
+                save_config(cfg)
+                st = target.stat()
+                self._send_json({
+                    "path": str(target),
+                    "name": target.name,
+                    "dir": str(target.parent),
+                    "content": content,
+                    "size": st.st_size,
+                    "mtime": st.st_mtime,
+                })
+                return
+
+            if route == "/api/asset":
+                md_path = qs.get("md_path", "")
+                rel = qs.get("rel", "")
+                cfg = load_config()
+                md_file = Path(md_path).resolve()
+                if not is_path_allowed(md_file, cfg):
+                    self._send_error_json(403, "未授权访问")
+                    return
+                asset = (md_file.parent / urllib.parse.unquote(rel)).resolve()
+                if not is_path_allowed(asset, cfg):
+                    self._send_error_json(403, "图片路径超出允许范围")
+                    return
+                self._send_file(asset, cache=False)
+                return
+
+            if route == "/api/settings":
+                cfg = load_config()
+                self._send_json({
+                    "ui_settings": cfg.get("ui_settings", dict(DEFAULT_UI_SETTINGS)),
+                    "session_state": cfg.get("session_state", dict(DEFAULT_SESSION_STATE)),
+                    "system": win_integration.get_integration_status(),
+                })
+                return
+
+            self._send_error_json(404, f"未知接口: {route}")
+        except Exception as e:
+            self._send_error_json(500, str(e))
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path
+
+        try:
+            body = self._read_json_body()
+
+            if route == "/api/workspaces":
+                p = Path(str(body.get("path", ""))).resolve()
+                if not p.exists() or not p.is_dir():
+                    self._send_error_json(400, f"目录不存在: {p}")
+                    return
+                cfg = load_config()
+                name = str(body.get("name") or p.name).strip() or p.name
+                entry = {"id": f"custom_{int(time.time())}", "name": name, "subtitle": p.name, "path": str(p), "badge": "自选"}
+                customs = [c for c in cfg.get("custom_workspaces", []) if os.path.normcase(c.get("path", "")) != os.path.normcase(str(p))]
+                customs.append(entry)
+                cfg["custom_workspaces"] = customs
+                save_config(cfg)
+                self._send_json({"workspace": {**entry, "exists": True}, "workspaces": all_workspaces(cfg)})
+                return
+
+            if route == "/api/pick-folder":
+                folder = _pick_folder_dialog("选择要挂载到 DeskMD 的文件夹")
+                if not folder:
+                    self._send_json({"cancelled": True})
+                    return
+                p = Path(folder).resolve()
+                cfg = load_config()
+                entry = {"id": f"custom_{int(time.time())}", "name": p.name, "subtitle": p.name, "path": str(p), "badge": "自选"}
+                customs = [c for c in cfg.get("custom_workspaces", []) if os.path.normcase(c.get("path", "")) != os.path.normcase(str(p))]
+                customs.append(entry)
+                cfg["custom_workspaces"] = customs
+                save_config(cfg)
+                self._send_json({"cancelled": False, "workspace": {**entry, "exists": True}, "workspaces": all_workspaces(cfg)})
+                return
+
+            if route == "/api/pick-save-dir":
+                title = str(body.get("title") or "选择自动保存 / 备份目录")
+                folder = _pick_folder_dialog(title)
+                if not folder:
+                    self._send_json({"cancelled": True})
+                    return
+                self._send_json({"cancelled": False, "path": str(Path(folder).resolve())})
+                return
+
+            if route == "/api/pick-file":
+                fp = _pick_file_dialog("选择要打开的 Markdown / TXT 文件")
+                if not fp:
+                    self._send_json({"cancelled": True})
+                    return
+                self._send_json({"cancelled": False, "path": register_external_file(fp)})
+                return
+
+            if route == "/api/file/save-as":
+                cfg = load_config()
+                init_dir = str(body.get("initial_dir") or cfg.get("ui_settings", {}).get("defaultSaveDir") or "")
+                init_name = str(body.get("initial_name") or "未命名文档.md")
+                content = str(body.get("content") or "")
+                fp = _save_as_dialog(init_dir, init_name)
+                if not fp:
+                    self._send_json({"cancelled": True})
+                    return
+                target = Path(fp).resolve()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_suffix(target.suffix + ".deskmd_tmp")
+                tmp.write_text(content, encoding="utf-8")
+                tmp.replace(target)
+                reg_path = register_external_file(str(target))
+                backup_path = _mirror_backup(target, content, load_config())
+                self._send_json({"cancelled": False, "path": reg_path, "name": target.name, "backup_path": backup_path})
+                return
+
+            if route == "/api/file/autosave-draft":
+                """当未打开文件直接写作时，自动落盘到指定的 defaultSaveDir。"""
+                cfg = load_config()
+                content = str(body.get("content") or "")
+                save_dir_str = str(cfg.get("ui_settings", {}).get("defaultSaveDir") or (APP_ROOT / "notes")).strip()
+                save_dir = Path(save_dir_str).resolve()
+                save_dir.mkdir(parents=True, exist_ok=True)
+                # 尝试用首行 H1 做文件名
+                first_h1 = ""
+                for ln in content.splitlines():
+                    m = re.match(r"^\s*#\s+(.+)$", ln)
+                    if m:
+                        first_h1 = re.sub(r'[\\/:*?"<>|]+', "_", m.group(1).strip())[:32]
+                        break
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                fname = f"{first_h1}_{stamp}.md" if first_h1 else f"草稿_{stamp}.md"
+                target = save_dir / fname
+                target.write_text(content, encoding="utf-8")
+                reg_path = register_external_file(str(target))
+                backup_path = _mirror_backup(target, content, load_config())
+                self._send_json({"ok": True, "path": reg_path, "name": target.name, "backup_path": backup_path})
+                return
+
+            if route == "/api/file":
+                target = Path(str(body.get("path", ""))).resolve()
+                content = str(body.get("content", ""))
+                cfg = load_config()
+                if not is_path_allowed(target, cfg):
+                    self._send_error_json(403, "无权写入该路径")
+                    return
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_suffix(target.suffix + ".deskmd_tmp")
+                tmp.write_text(content, encoding="utf-8")
+                tmp.replace(target)
+                backup_path = _mirror_backup(target, content, cfg)
+                st = target.stat()
+                self._send_json({"ok": True, "path": str(target), "size": st.st_size, "mtime": st.st_mtime, "backup_path": backup_path})
+                return
+
+            if route == "/api/file/create":
+                cfg = load_config()
+                root = Path(str(body.get("workspace_path", ""))).resolve()
+                if not is_path_allowed(root, cfg):
+                    self._send_error_json(403, "未授权的工作区")
+                    return
+                rel = str(body.get("rel_path", "")).strip().lstrip("/\\")
+                if not rel:
+                    self._send_error_json(400, "文件名不能为空")
+                    return
+                if not rel.lower().endswith((".md", ".markdown", ".txt")):
+                    rel += ".md"
+                target = (root / rel).resolve()
+                if root not in target.parents:
+                    self._send_error_json(403, "非法相对路径")
+                    return
+                if target.exists():
+                    self._send_error_json(409, "文件已存在")
+                    return
+                target.parent.mkdir(parents=True, exist_ok=True)
+                initial = str(body.get("content", ""))
+                if not initial.strip():
+                    initial = f"# {target.stem}\n\n"
+                target.write_text(initial, encoding="utf-8")
+                add_recent_file(cfg, str(target))
+                save_config(cfg)
+                self._send_json({"ok": True, "path": str(target), "name": target.name})
+                return
+
+            if route == "/api/upload-image":
+                md_file = Path(str(body.get("md_path", ""))).resolve()
+                cfg = load_config()
+                if not is_path_allowed(md_file, cfg):
+                    self._send_error_json(403, "无权写入该目录")
+                    return
+                data_url = str(body.get("data_url", ""))
+                match = re.match(r"^data:image/([a-zA-Z0-9.+-]+);base64,(.+)$", data_url, re.S)
+                if not match:
+                    self._send_error_json(400, "无效的图片数据格式")
+                    return
+                ext = match.group(1).lower().replace("jpeg", "jpg").replace("svg+xml", "svg")
+                if ext not in {"png", "jpg", "gif", "webp", "svg", "bmp"}:
+                    ext = "png"
+                raw = base64.b64decode(match.group(2))
+                assets_dir = md_file.parent / "assets"
+                assets_dir.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                suffix_ms = f"{int(time.time() * 1000) % 10000:04d}"
+                safe_base = f"img_{stamp}_{suffix_ms}.{ext}"
+                fname = str(body.get("filename") or "")
+                if fname:
+                    cleaned = re.sub(r"[^\w\u4e00-\u9fff-]+", "_", Path(fname).stem).strip("_")
+                    if cleaned and cleaned.lower() != "image":
+                        safe_base = f"{cleaned[:32]}_{stamp}.{ext}"
+                dest = assets_dir / safe_base
+                dest.write_bytes(raw)
+                self._send_json({"ok": True, "rel_path": f"assets/{safe_base}", "abs_path": str(dest)})
+                return
+
+            if route == "/api/reveal":
+                target = Path(str(body.get("path", ""))).resolve()
+                cfg = load_config()
+                if not is_path_allowed(target, cfg) or not target.exists():
+                    self._send_error_json(404, "路径不存在")
+                    return
+                if os.name == "nt":
+                    if target.is_file():
+                        subprocess.Popen(["explorer", "/select,", str(target)])
+                    else:
+                        os.startfile(str(target))
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", str(target)])
+                self._send_json({"ok": True})
+                return
+
+            if route == "/api/settings":
+                cfg = load_config()
+                ui = dict(cfg.get("ui_settings", DEFAULT_UI_SETTINGS))
+                for k, default_val in DEFAULT_UI_SETTINGS.items():
+                    if k not in body:
+                        continue
+                    val = body[k]
+                    if k == "shortcuts" and isinstance(val, dict):
+                        sc = dict(DEFAULT_SHORTCUTS)
+                        for sk, sv in val.items():
+                            if sk in DEFAULT_SHORTCUTS and isinstance(sv, str) and sv.strip():
+                                sc[sk] = sv.strip()
+                        ui["shortcuts"] = sc
+                    elif isinstance(default_val, bool):
+                        ui[k] = bool(val)
+                    elif isinstance(default_val, (int, float)):
+                        try:
+                            ui[k] = float(val) if isinstance(default_val, float) else int(val)
+                        except (TypeError, ValueError):
+                            pass
+                    elif isinstance(default_val, str):
+                        ui[k] = str(val).strip()
+                cfg["ui_settings"] = ui
+                save_config(cfg)
+                self._send_json({"ok": True, "ui_settings": ui})
+                return
+
+            if route == "/api/session":
+                cfg = load_config()
+                sess = dict(cfg.get("session_state", DEFAULT_SESSION_STATE))
+                for k in DEFAULT_SESSION_STATE:
+                    if k in body:
+                        sess[k] = body[k]
+                cfg["session_state"] = sess
+                save_config(cfg)
+                self._send_json({"ok": True, "session_state": sess})
+                return
+
+            if route == "/api/system/context-menu":
+                res = win_integration.register_context_menu(bool(body.get("include_txt", True))) if body.get("enable", True) else win_integration.unregister_context_menu()
+                self._send_json(res)
+                return
+            if route == "/api/system/explorer-preview":
+                self._send_json(win_integration.enable_explorer_md_preview(bool(body.get("enable", True))))
+                return
+            if route == "/api/system/default-ext":
+                self._send_json(win_integration.set_default_file_association(str(body.get("ext", ".md")), bool(body.get("reset", False))))
+                return
+            if route == "/api/system/open-default-apps":
+                self._send_json(win_integration.open_windows_default_apps())
+                return
+            if route == "/api/system/shortcuts":
+                self._send_json(win_integration.create_shortcuts())
+                return
+            if route == "/api/system/quicklook":
+                self._send_json(win_integration.launch_quicklook_if_installed())
+                return
+
+            self._send_error_json(404, f"未知接口: {route}")
+        except Exception as e:
+            self._send_error_json(500, str(e))
+
+
+def create_server(host: str = "127.0.0.1", port: int = 18421) -> ThreadingHTTPServer:
+    ThreadingHTTPServer.allow_reuse_address = True
+    return ThreadingHTTPServer((host, port), DeskMDHandler)
+
+
+if __name__ == "__main__":
+    srv = create_server()
+    print("DeskMD stdlib server running on http://127.0.0.1:18421")
+    srv.serve_forever()

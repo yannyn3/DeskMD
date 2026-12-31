@@ -1,0 +1,3 @@
+# DeskMD 运行仅依赖 pywebview（构建图标用 pillow），后端已升级为零第三方依赖纯 Python 标准库！
+pywebview>=5.0.0
+pillow>=10.0.0

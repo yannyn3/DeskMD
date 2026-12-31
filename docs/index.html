@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeskMD — 轻量、高颜值的跨平台 Markdown 桌面工作台</title>
+  <meta name="description" content="DeskMD 是一款极低内存、离线可用、支持 Windows 与 macOS 的现代 Markdown 桌面工作台：无边框融合顶栏、精确同步滚动与指向高亮、多工作区秒搜、自定义快捷键与公众号一键排版。" />
+  <link rel="icon" type="image/png" href="images/icon.png" />
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131823;
+      --surface-2: #192030;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --cyan: #06b6d4;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 18% 10%, rgba(37, 99, 235, 0.18), transparent 40%),
+                  radial-gradient(circle at 82% 16%, rgba(6, 182, 212, 0.14), transparent 36%),
+                  var(--bg);
+      color: var(--text);
+      font-family: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    /* 顶部导航 */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(16px);
+      background: rgba(11, 14, 20, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+    .logo img { width: 32px; height: 32px; border-radius: 9px; }
+    .nav-links { display: flex; align-items: center; gap: 24px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: #fff; }
+    .nav-cta {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      color: #fff !important;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+
+    /* Hero */
+    .hero { padding: 76px 0 46px; text-align: center; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      background: rgba(59, 130, 246, 0.12);
+      color: #93c5fd;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 22px;
+    }
+    .hero h1 {
+      font-size: clamp(34px, 5vw, 56px);
+      line-height: 1.15;
+      margin: 0 0 18px;
+      letter-spacing: -0.03em;
+      background: linear-gradient(180deg, #ffffff 30%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      max-width: 680px;
+      margin: 0 auto 30px;
+      color: var(--muted);
+      font-size: 17px;
+    }
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 13px 24px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 15px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff;
+      box-shadow: 0 10px 28px rgba(37, 99, 235, 0.35);
+    }
+    .btn-secondary {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+    }
+    .btn-secondary:hover { border-color: rgba(148, 163, 184, 0.45); }
+    .hero-meta { font-size: 12.5px; color: #64748b; }
+
+    /* 交互式双主题预览展示框 */
+    .showcase { padding: 26px 0 64px; }
+    .showcase-toggle {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 999px;
+      margin: 0 auto 20px;
+      gap: 4px;
+    }
+    .showcase-center { text-align: center; }
+    .toggle-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .toggle-btn.active { background: var(--accent); color: #fff; }
+    .frame {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+      background: #111;
+    }
+    .frame img { width: 100%; display: block; }
+
+    /* 特性网格 */
+    .section { padding: 64px 0; }
+    .section-head { text-align: center; margin-bottom: 42px; }
+    .section-head h2 { font-size: 32px; margin: 0 0 10px; letter-spacing: -0.02em; }
+    .section-head p { color: var(--muted); margin: 0; font-size: 15.5px; }
+
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 860px) { .bento { grid-template-columns: 1fr; } }
+    .card {
+      background: linear-gradient(180deg, rgba(25, 32, 48, 0.8), rgba(19, 24, 35, 0.9));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .card-tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #60a5fa;
+      background: rgba(59, 130, 246, 0.14);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 18px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    /* 双图展示 */
+    .dual-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 28px;
+    }
+    @media (max-width: 860px) { .dual-grid { grid-template-columns: 1fr; } }
+    .dual-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .dual-card img { width: 100%; display: block; border-bottom: 1px solid var(--border); }
+    .dual-caption { padding: 16px 20px; }
+    .dual-caption h4 { margin: 0 0 4px; font-size: 16px; }
+    .dual-caption p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* 下载区 */
+    .download-box {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.18), rgba(6, 182, 212, 0.12));
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 22px;
+      padding: 46px 28px;
+      text-align: center;
+    }
+    .download-box h2 { margin: 0 0 10px; font-size: 30px; }
+    .download-box p { color: var(--muted); margin: 0 0 26px; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 48px;
+      text-align: center;
+      color: #64748b;
+      font-size: 13.5px;
+    }
+    footer a { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a href="#" class="logo">
+        <img src="images/icon.png" alt="DeskMD" />
+        <span>DeskMD</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">核心特性</a>
+        <a href="#custom">高度自定义</a>
+        <a href="https://github.com/yannyn3/DeskMD/blob/main/docs/DEVELOPMENT.md" target="_blank">开发文档</a>
+        <a href="https://github.com/yannyn3/DeskMD" target="_blank">GitHub</a>
+        <a href="#download" class="nav-cta">免费下载</a>
+      </div>
+    </div>
+  </nav>
+
+  <section class="hero container">
+    <div class="pill">开源免费 · Windows &amp; macOS · 低内存零服务依赖</div>
+    <h1>让本地 Markdown 写作与阅读<br/>回归极速、优雅与纯粹</h1>
+    <p>
+      无边框单一融合顶栏、像素级精确指向标注、多工作区秒搜、自定义快捷键、指定路径自动保存、5 套公众号排版与丰富小众玩法——全功能可按需自由开关。
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
+        ⬇ 下载 Windows 版 (.exe)
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
+        ⬇ 下载 macOS 版 (.app)
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/yannyn3/DeskMD" target="_blank">
+        ★ GitHub 源码仓库
+      </a>
+    </div>
+    <div class="hero-meta">MIT 开源协议 · 100% 本地离线读写 · 原文件零锁定 · 绝不上传你的知识库</div>
+  </section>
+
+  <section class="showcase container">
+    <div class="showcase-center">
+      <div class="showcase-toggle">
+        <button class="toggle-btn active" id="btn-show-light">浅色纸感模式</button>
+        <button class="toggle-btn" id="btn-show-dark">深邃夜读模式</button>
+      </div>
+    </div>
+    <div class="frame">
+      <img id="hero-img" src="images/hero-light.png" alt="DeskMD 界面预览" />
+    </div>
+  </section>
+
+  <section id="features" class="section container">
+    <div class="section-head">
+      <h2>为高频写作与知识库重度用户打磨</h2>
+      <p>去掉 Electron 的沉重与繁杂，只保留真正顺手的核心体验</p>
+    </div>
+    <div class="bento">
+      <div class="card">
+        <span class="card-tag">低内存架构</span>
+        <h3>纯标准库引擎 + 前端懒加载</h3>
+        <p>移除重型 Web 框架，Mermaid、KaTeX 与长图引擎按需加载，普通文档常驻内存远低于传统 Electron 应用。</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">精准联动</span>
+        <h3>行锚定同步滚动 &amp; 指向高亮</h3>
+        <p>内置折行镜像层精准定位，鼠标指向或光标停在任意一行，右侧预览实时蓝色标注，点击预览反向跳回源行。</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">小众玩法</span>
+        <h3>Callout、进度条、徽章与折叠块</h3>
+        <p>内置 4 色提示卡片、荧光高亮、立体键盘按键、可视化进度条、可交互勾选待办、双栏对比卡与 5 类 Mermaid 图表。</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">安全零丢稿</span>
+        <h3>指定路径自动保存 + 副本备份</h3>
+        <p>可自定义保存间隔与默认草稿目录，空白打字也能自动建档；支持额外配置同步备份目录，并记忆上次浏览位置。</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">创作提效</span>
+        <h3>5 套皮肤富文本复制 &amp; 粘贴存图</h3>
+        <p>Ctrl+V 截图自动存同级 assets/ 相对路径；一键复制真内联富文本直贴公众号/CMS，不需要时可在设置一键隐藏。</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">全端打通</span>
+        <h3>Windows &amp; macOS 原生体验</h3>
+        <p>支持 .md 与 .txt 纯文本；Windows 内置右键极速预览与默认打开设置，macOS 提供原生 .app 安装包。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="custom" class="section container">
+    <div class="section-head">
+      <h2>你的界面，由你定义</h2>
+      <p>4 标签设置中心，11 项功能开关 + 12 组快捷键自由录键</p>
+    </div>
+    <div class="dual-grid">
+      <div class="dual-card">
+        <img src="images/settings-features.png" alt="DeskMD 功能开关" />
+        <div class="dual-caption">
+          <h4>按需启停，极致清爽</h4>
+          <p>公众号排版、小红书皮肤、同步滚动、自动保存路径、状态栏与格式工具栏全部支持实时开关。</p>
+        </div>
+      </div>
+      <div class="dual-card">
+        <img src="images/settings-shortcuts-dark.png" alt="DeskMD 自定义快捷键" />
+        <div class="dual-caption">
+          <h4>12 组常用快捷键自由改键</h4>
+          <p>点击按键胶囊即可直接录制你顺手的组合键，配置持久化保存，跨 Windows / macOS 通用。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" class="section container">
+    <div class="download-box">
+      <h2>立即体验 DeskMD v2.5</h2>
+      <p>完全免费、MIT 开源、100% 本地运行。GitHub Actions 自动构建双端直装包。</p>
+      <div class="hero-actions" style="margin-bottom:0">
+        <a class="btn btn-primary" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">下载 Windows / macOS 发行版</a>
+        <a class="btn btn-secondary" href="https://github.com/yannyn3/DeskMD" target="_blank">访问 GitHub 仓库</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      DeskMD · Open Source under MIT License · Built by <a href="https://github.com/yannyn3" target="_blank">@yannyn3</a>
+    </div>
+  </footer>
+
+  <script>
+    const img = document.getElementById("hero-img");
+    const btnL = document.getElementById("btn-show-light");
+    const btnD = document.getElementById("btn-show-dark");
+    btnL.onclick = () => {
+      img.src = "images/hero-light.png";
+      btnL.classList.add("active");
+      btnD.classList.remove("active");
+    };
+    btnD.onclick = () => {
+      img.src = "images/hero-dark.png";
+      btnD.classList.add("active");
+      btnL.classList.remove("active");
+    };
+  </script>
+</body>
+</html>

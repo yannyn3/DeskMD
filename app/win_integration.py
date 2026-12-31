@@ -1,0 +1,305 @@
+"""Windows / macOS 系统集成模块：右键菜单、默认打开指向(.md/.txt)、资源管理器预览、桌面与开始菜单图标。"""
+from __future__ import annotations
+
+import ctypes
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+APP_ROOT = Path(__file__).resolve().parent.parent
+ICON_ICO = APP_ROOT / "web" / "icon.ico"
+LAUNCHER_PY = APP_ROOT / "app" / "launcher.py"
+VBS_LAUNCHER = APP_ROOT / "双击启动_DeskMD桌面版.vbs"
+QUICKLOOK_CANDIDATES = [
+    Path(r"D:\软件\工具\QuickLook\QuickLook.exe"),
+    Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "QuickLook" / "QuickLook.exe",
+    Path(r"C:\Program Files\QuickLook\QuickLook.exe"),
+]
+
+
+def _find_quicklook() -> Path | None:
+    for p in QUICKLOOK_CANDIDATES:
+        if p.exists():
+            return p
+    return None
+
+
+def _pythonw_path() -> str:
+    py = Path(sys.executable)
+    pw = py.with_name("pythonw.exe")
+    return str(pw if pw.exists() else py)
+
+
+def _notify_shell() -> None:
+    if os.name == "nt":
+        try:
+            ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+        except Exception:
+            pass
+
+
+def _reg_exists(subkey: str) -> bool:
+    if os.name != "nt":
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey):
+            return True
+    except OSError:
+        return False
+
+
+def _reg_get(subkey: str, name: str = "") -> str | None:
+    if os.name != "nt":
+        return None
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey) as k:
+            val, _ = winreg.QueryValueEx(k, name)
+            return str(val)
+    except OSError:
+        return None
+
+
+def _reg_set(subkey: str, name: str, value: str) -> None:
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, subkey) as k:
+        winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+
+
+def _reg_delete_tree(subkey: str) -> None:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey, 0, winreg.KEY_ALL_ACCESS) as k:
+            while True:
+                try:
+                    child = winreg.EnumKey(k, 0)
+                    _reg_delete_tree(f"{subkey}\\{child}")
+                except OSError:
+                    break
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, subkey)
+    except OSError:
+        pass
+
+
+def get_desktop_dir() -> Path:
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                raw, _ = winreg.QueryValueEx(k, "Desktop")
+                expanded = os.path.expandvars(str(raw))
+                if Path(expanded).exists():
+                    return Path(expanded)
+        except OSError:
+            pass
+    return Path.home() / "Desktop"
+
+
+def get_start_menu_programs_dir() -> Path:
+    appdata = os.environ.get("APPDATA", "")
+    if appdata:
+        p = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        if p.exists():
+            return p
+    return Path.home()
+
+
+def get_integration_status() -> dict[str, Any]:
+    if os.name != "nt":
+        return {
+            "platform": sys.platform,
+            "is_windows": False,
+            "context_menu_md": False,
+            "context_menu_txt": False,
+            "explorer_preview_md": False,
+            "default_md_progid": False,
+            "default_txt_progid": False,
+            "desktop_shortcut": False,
+            "start_menu_shortcut": False,
+            "quicklook_installed": False,
+        }
+
+    desktop_lnk = get_desktop_dir() / "DeskMD.lnk"
+    start_lnk = get_start_menu_programs_dir() / "DeskMD.lnk"
+    return {
+        "platform": "windows",
+        "is_windows": True,
+        "context_menu_md": _reg_exists(r"Software\Classes\SystemFileAssociations\.md\shell\DeskMDPreview"),
+        "context_menu_txt": _reg_exists(r"Software\Classes\SystemFileAssociations\.txt\shell\DeskMDPreview"),
+        "explorer_preview_md": (_reg_get(r"Software\Classes\.md", "PerceivedType") or "").lower() == "text",
+        "default_md_progid": (_reg_get(r"Software\Classes\.md", "") or "") == "DeskMD.Document",
+        "default_txt_progid": (_reg_get(r"Software\Classes\.txt", "") or "") == "DeskMD.Document",
+        "desktop_shortcut": desktop_lnk.exists(),
+        "start_menu_shortcut": start_lnk.exists(),
+        "desktop_shortcut_path": str(desktop_lnk),
+        "start_menu_shortcut_path": str(start_lnk),
+        "quicklook_installed": _find_quicklook() is not None,
+        "quicklook_path": str(_find_quicklook() or ""),
+    }
+
+
+def _ensure_progid() -> str:
+    """注册 DeskMD.Document ProgID，供右键与默认打开方式复用。"""
+    pw = _pythonw_path()
+    cmd_quick = f'"{pw}" "{LAUNCHER_PY}" --quick "%1"'
+    icon_val = f'"{ICON_ICO}",0' if ICON_ICO.exists() else ""
+
+    _reg_set(r"Software\Classes\DeskMD.Document", "", "DeskMD Markdown 文档")
+    _reg_set(r"Software\Classes\DeskMD.Document", "FriendlyTypeName", "DeskMD Markdown 文档")
+    if icon_val:
+        _reg_set(r"Software\Classes\DeskMD.Document\DefaultIcon", "", icon_val)
+    _reg_set(r"Software\Classes\DeskMD.Document\shell\open", "", "用 DeskMD 打开")
+    _reg_set(r"Software\Classes\DeskMD.Document\shell\open\command", "", cmd_quick)
+    return cmd_quick
+
+
+def register_context_menu(include_txt: bool = True) -> dict[str, Any]:
+    if os.name != "nt":
+        return {"ok": False, "message": "仅 Windows 支持右键注册，Mac 请使用 mac/ 目录脚本。"}
+    cmd_quick = _ensure_progid()
+    icon_val = str(ICON_ICO) if ICON_ICO.exists() else ""
+
+    exts = [".md", ".markdown", ".txt"] if include_txt else [".md", ".markdown"]
+    for ext in exts:
+        base = rf"Software\Classes\SystemFileAssociations\{ext}\shell\DeskMDPreview"
+        _reg_set(base, "", "用 DeskMD 极速预览")
+        if icon_val:
+            _reg_set(base, "Icon", icon_val)
+        _reg_set(rf"{base}\command", "", cmd_quick)
+        # 同时写入 OpenWithProgids，让 Windows「打开方式」列表直接出现 DeskMD
+        _reg_set(rf"Software\Classes\{ext}\OpenWithProgids", "DeskMD.Document", "")
+
+    _notify_shell()
+    return {"ok": True, "message": "已注册右键「用 DeskMD 极速预览」（支持 .md / .txt）并加入打开方式列表", "status": get_integration_status()}
+
+
+def unregister_context_menu() -> dict[str, Any]:
+    if os.name != "nt":
+        return {"ok": False, "message": "仅 Windows 支持"}
+    for ext in (".md", ".markdown", ".txt"):
+        _reg_delete_tree(rf"Software\Classes\SystemFileAssociations\{ext}\shell\DeskMDPreview")
+    _notify_shell()
+    return {"ok": True, "message": "已移除右键「用 DeskMD 极速预览」", "status": get_integration_status()}
+
+
+def enable_explorer_md_preview(enable: bool = True) -> dict[str, Any]:
+    """开启/关闭 Windows 资源管理器右侧预览窗格对 .md 的直接文本预览（解决「没有预览。」）。"""
+    if os.name != "nt":
+        return {"ok": False, "message": "仅 Windows 支持"}
+    import winreg
+    if enable:
+        _reg_set(r"Software\Classes\.md", "PerceivedType", "text")
+        _reg_set(r"Software\Classes\.md", "Content Type", "text/plain")
+        _reg_set(r"Software\Classes\.markdown", "PerceivedType", "text")
+        _reg_set(r"Software\Classes\.markdown", "Content Type", "text/plain")
+        msg = "已开启 Windows 文件夹右侧预览窗格对 .md 的直览支持（切换文件夹或按 F5 即可生效）"
+    else:
+        for ext in (".md", ".markdown"):
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{ext}", 0, winreg.KEY_ALL_ACCESS) as k:
+                    for val_name in ("PerceivedType", "Content Type"):
+                        try:
+                            winreg.DeleteValue(k, val_name)
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+        msg = "已关闭 .md 的资源管理器文本预览覆盖"
+    _notify_shell()
+    return {"ok": True, "message": msg, "status": get_integration_status()}
+
+
+def set_default_file_association(ext: str, reset_to_system: bool = False) -> dict[str, Any]:
+    """修改当前用户对 .md 或 .txt 的默认打开指向（DeskMD <-> 系统默认）。"""
+    if os.name != "nt":
+        return {"ok": False, "message": "仅 Windows 支持；Mac 请在访达中右键文件 -> 显示简介 -> 打开方式 -> 全部更改。"}
+    ext = ext.lower().strip()
+    if ext not in {".md", ".txt"}:
+        return {"ok": False, "message": "仅支持 .md 或 .txt"}
+
+    import winreg
+    if reset_to_system:
+        default_prog = "txtfile" if ext == ".txt" else ""
+        if default_prog:
+            _reg_set(rf"Software\Classes\{ext}", "", default_prog)
+        else:
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{ext}", 0, winreg.KEY_ALL_ACCESS) as k:
+                    winreg.DeleteValue(k, "")
+            except OSError:
+                pass
+        _notify_shell()
+        return {"ok": True, "message": f"已恢复 {ext} 的默认打开指向", "status": get_integration_status()}
+
+    _ensure_progid()
+    _reg_set(rf"Software\Classes\{ext}", "", "DeskMD.Document")
+    _reg_set(rf"Software\Classes\{ext}\OpenWithProgids", "DeskMD.Document", "")
+    # 尝试清理旧的 UserChoice（若系统未加写保护则立即生效；若 Win10/11 锁定 UserChoice 则引导一步确认）
+    uc_key = rf"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}\UserChoice"
+    userchoice_locked = False
+    if _reg_exists(uc_key):
+        try:
+            _reg_delete_tree(uc_key)
+        except OSError:
+            pass
+        if _reg_exists(uc_key):
+            userchoice_locked = True
+    _notify_shell()
+    msg = (
+        f"已注册 DeskMD 为 {ext} 默认程序。"
+        + (f"（若 Windows 11 锁定了旧默认应用，点击下方「打开系统默认应用」选 DeskMD 确认一次即可）" if userchoice_locked else "（已立即生效！）")
+    )
+    return {
+        "ok": True,
+        "userchoice_locked": userchoice_locked,
+        "message": msg,
+        "status": get_integration_status(),
+    }
+
+
+def open_windows_default_apps() -> dict[str, Any]:
+    if os.name == "nt":
+        os.startfile("ms-settings:defaultapps")
+        return {"ok": True}
+    return {"ok": False}
+
+
+def create_shortcuts() -> dict[str, Any]:
+    r"""在桌面 (D:\Desktop) 和开始菜单创建带专属图标的 DeskMD 快捷方式。"""
+    if os.name != "nt":
+        return {"ok": False, "message": "仅 Windows 支持 .lnk；Mac 请运行 mac/制作_Mac桌面App.sh"}
+
+    desktop_lnk = get_desktop_dir() / "DeskMD.lnk"
+    start_lnk = get_start_menu_programs_dir() / "DeskMD.lnk"
+    icon_arg = str(ICON_ICO) if ICON_ICO.exists() else ""
+
+    ps = f"""
+$ws = New-Object -ComObject WScript.Shell
+foreach ($p in @("{desktop_lnk}", "{start_lnk}")) {{
+  $s = $ws.CreateShortcut($p)
+  $s.TargetPath = "wscript.exe"
+  $s.Arguments = '"{VBS_LAUNCHER}"'
+  $s.WorkingDirectory = "{APP_ROOT}"
+  $s.Description = "DeskMD 小桌 Markdown 独立桌面工作台"
+  if (Test-Path "{icon_arg}") {{ $s.IconLocation = "{icon_arg},0" }}
+  $s.Save()
+}}
+"""
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _notify_shell()
+    return {
+        "ok": True,
+        "message": f"已创建桌面快捷方式（{desktop_lnk}）与开始菜单入口（Win键搜 DeskMD 即出）",
+        "status": get_integration_status(),
+    }
+
+
+def launch_quicklook_if_installed() -> dict[str, Any]:
+    ql = _find_quicklook()
+    if os.name == "nt" and ql is not None:
+        subprocess.Popen([str(ql)], cwd=str(ql.parent))
+        return {"ok": True, "message": "已启动 QuickLook（在文件夹选中任意 .md/.txt 按空格键即可直览）"}
+    return {"ok": False, "message": "未检测到 QuickLook"}

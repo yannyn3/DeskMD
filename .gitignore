@@ -1,0 +1,21 @@
+# 本地私有配置与缓存（绝不提交个人工作区路径或日志）
+data/
+notes/
+assets/
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.tmp
+*.deskmd_tmp
+.env
+.env.*
+.DS_Store
+Thumbs.db
+MEETING_BOARD.md
+AGENTS.md
+setup_quicklook_and_integrate.ps1
+fetch_vendors.ps1
+欢迎与功能演示.md
