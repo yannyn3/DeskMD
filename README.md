@@ -8,8 +8,8 @@
     <a href="docs/DEVELOPMENT.md"><strong>开发文档</strong></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-v2.8.1-2563eb?style=flat-square" alt="Version" />
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20M1+-06b6d4?style=flat-square" alt="Platform" />
+    <img src="https://img.shields.io/badge/version-v2.9.0-2563eb?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/macOS-Pure%20Swift%20Liquid%20Glass-06b6d4?style=flat-square" alt="macOS Swift Native" />
     <img src="https://img.shields.io/badge/MCP-Stdio%20JSON--RPC%202.0-8b5cf6?style=flat-square" alt="MCP Ready" />
     <img src="https://img.shields.io/badge/backend-Zero--Dep%20Python%20Stdlib-16a34a?style=flat-square" alt="Zero Dep" />
     <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License" />
@@ -40,9 +40,12 @@
 
 ---
 
-## 核心特性（v2.8.0）
+## 核心特性（v2.9.0）
 
-- **后台托盘休眠 & 开机静默自启**：原生 Win32 系统托盘常驻，支持自由配置点 `×` 最小化到托盘或直接退出；隐藏托盘后自动挂起 WebView2 并回收工作集省内存，开机 `--minimized` 静默常驻，双击/空格预览毫秒直出。
+- **macOS 纯原生 Swift 苹果液态水滴玻璃版**：彻底移除 Mac 版 Python 运行时，采用 Apple 原生 Swift (`AppKit` + `NSVisualEffectView` + `WKWebView` + `URLSession`) 独立编译，安装包缩减至 **~5 MB**、内存减半、单击零延迟、零 SSL 证书报错原生更新，并支持设置内**一键将 DeskMD 设为 `.md` / `.txt` 默认打开软件**。
+- **全新「输出」中心 + 5 套杂志级公众号排版 + 图文一体带图复制**：顶栏极简收口至「输出」菜单，重做旗舰蓝刊、暖纸书卷、深墨极客、森氧杂志、小红书视觉卡 5 套高颜值皮肤；无论是点「复制图文富文本」还是直接在预览区按 `Ctrl+C`/`Cmd+C`，**本地图片自动转 Base64 随正文一起粘贴**到公众号/Word/飞书。
+- **HTML 源码查看/一键复制 + 代码文件零进程沙盒预览**：支持打开 `.html`/`.css`/`.js`/`.json`/`.py`/`.svg` 代码文件，支持查看与一键复制内联/独立 HTML 源码，并在零后台进程的隔离沙盒中实时预览网页与 SVG 效果。
+- **后台托盘休眠、开机自启与自动更新**：原生系统托盘常驻与工作集瘦身，支持启动自动检查新版本及一键自动更新（Windows 保留配置热替换重启，macOS 自动挂载 `.dmg`）；左侧文件树支持新建多层子文件夹。
 - **内置零依赖 MCP 版（支持 AI Agent 调用）**：支持 `DeskMD.exe --mcp`（及 macOS `DeskMD --mcp`）标准 `stdio` JSON-RPC 2.0 协议，提供 7 个工具（`list_workspaces`、`list_files`、`search_notes`、`read_note`、`create_note`、`write_note`、`open_in_deskmd`），严格锁定已授权工作区白名单；设置中心内提供**一键复制给 Agent 自动安装**指令，直接粘贴发给 Antigravity / Claude / Cursor / Codex 即可自动配好。
 - **段落感心流写作引擎**：
   - **自动折行紧、回车段距疏**：同一段落内自动折行保持紧凑连贯，按回车换行自动拉开呼吸段距，并采用增量 Diff 局部更新保证长文顺滑；
@@ -63,8 +66,8 @@
 
 | 平台 | 下载包 | 使用方式 |
 | :--- | :--- | :--- |
-| **Windows (x64)** | `DeskMD-v2.8.1-Windows-x64.zip` | 解压后双击 `DeskMD.exe` 即可运行（内置自动检查与一键热更新） |
-| **macOS Apple Silicon (M1+)** | `DeskMD-v2.8.1-macOS-AppleSilicon-M1.dmg` | 打开 `.dmg` 将 `DeskMD.app` 拖入「应用程序」（若首次被系统拦截，双击镜像内附带的一键修复脚本即可） |
+| **Windows (x64)** | `DeskMD-v2.9.0-Windows-x64.zip` | 解压后双击 `DeskMD.exe` 即可运行（内置自动检查与一键热更新） |
+| **macOS Apple Silicon (M1+)** | `DeskMD-v2.9.0-macOS-AppleSilicon-M1.dmg` | 纯原生 Swift 液态水滴玻璃版（~5MB），拖入「应用程序」即可使用 |
 
 ---
 

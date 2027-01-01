@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "2.8.1"
+APP_VERSION = "2.9.0"
 GITHUB_REPO = "yannyn3/DeskMD"
 LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -96,17 +96,34 @@ def _pick_platform_asset(assets: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def check_for_updates(current_version: str = APP_VERSION) -> dict[str, Any]:
-    try:
-        with _open_url(LATEST_RELEASE_API, timeout=10.0) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
-    except Exception as exc:
+    data = None
+    last_err: Exception | None = None
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["/usr/bin/curl", "-fsSL", "--max-time", "12", "-H", f"User-Agent: DeskMD/{APP_VERSION}", "-H", "Accept: application/vnd.github+json", LATEST_RELEASE_API],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                data = json.loads(res.stdout)
+        except Exception as exc:
+            last_err = exc
+    if data is None:
+        try:
+            with _open_url(LATEST_RELEASE_API, timeout=10.0) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception as exc:
+            last_err = exc
+    if data is None:
         return {
             "ok": False,
             "current_version": current_version,
             "latest_version": current_version,
             "has_update": False,
             "release_url": RELEASES_PAGE_URL,
-            "message": f"检查更新失败（请确认网络连接）：{exc}",
+            "message": f"检查更新失败（请确认网络连接）：{last_err}",
         }
 
     tag = str(data.get("tag_name") or "").strip()

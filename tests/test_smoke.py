@@ -75,7 +75,7 @@ def run_all() -> None:
     orig_cfg = load_config()
     try:
         code, payload, _ = http_req("GET", "/api/health")
-        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.8.1"
+        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.9.0"
 
         code, upd_st, _ = http_req("GET", "/api/update/status")
         assert code == 200 and upd_st.get("state") == "idle"

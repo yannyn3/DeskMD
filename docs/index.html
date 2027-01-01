@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DeskMD v2.8 — 量子级轻盈的离线 Markdown 工作台 &amp; MCP 服务</title>
-  <meta name="description" content="DeskMD v2.8 — 纯标准库低内存离线 Markdown 桌面工作台，支持 Windows 与 macOS Apple Silicon (M1+)。新增后台托盘休眠与开机自启、零依赖 stdio MCP 版（一键复制给 AI Agent 自动安装）、段落感心流写作与中文免切输入法斜杠菜单。" />
+  <title>DeskMD v2.9 — 量子级轻盈的离线 Markdown 工作台（纯原生 Swift Mac 液态玻璃 + Windows 极速版）</title>
+  <meta name="description" content="DeskMD v2.9 — macOS 全面升级为纯原生 Swift 苹果液态水滴玻璃版（体积 ~5MB、零 Python 依赖）；新增「输出」统一菜单、5 套杂志级公众号排版、图文一体带图复制、HTML/代码零进程沙盒预览、内置 MCP 与自动更新。" />
   <link rel="icon" type="image/png" href="images/icon.png" />
   <style>
     :root {
@@ -742,7 +742,7 @@
         <a href="#" class="brand">
           <img src="images/icon.png" alt="DeskMD" />
           <span>DeskMD</span>
-          <span class="brand-ver" id="nav-ver">v2.8.1</span>
+          <span class="brand-ver" id="nav-ver">v2.9.0</span>
         </a>
         <div class="nav-links">
           <a href="#showcase">视觉体验</a>
@@ -759,11 +759,11 @@
     <header class="hero container">
       <div class="quantum-badge">
         <span class="q-dot"></span>
-        <span>QUANTUM-LIGHT ENGINE · MCP AI NATIVE · WIN &amp; MACOS M1</span>
+        <span>SWIFT NATIVE MAC LIQUID GLASS (~5MB) · WINDOWS ULTRA-LIGHT · MCP AI</span>
       </div>
       <h1>穿透繁杂，<br/>让文字在静谧中跃迁</h1>
       <p class="hero-sub">
-        抛弃沉重 Electron 壳层，以纯标准库引擎锻造的离线 Markdown 桌面工作台。支持后台托盘休眠与开机自启、零依赖标准 MCP 版（一键交由 AI Agent 自动安装联动）、自动折行紧/回车段距疏的段落感心流写作，以及昼夜六套莫兰迪护眼主题。
+        macOS 现已进化为纯原生 Swift 苹果液态水滴玻璃版（~5 MB 极小体积、一键设默认软件、零 SSL 报错原生更新）；全平台融合「输出」菜单、5 套旗舰杂志级公众号皮肤、带内嵌图片的图文一体复制、HTML/代码零进程实时预览与 MCP AI Agent 联动。
       </p>
       <div class="hero-actions">
         <a id="hero-dl-primary" class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" download>
@@ -779,20 +779,20 @@
 
       <div class="telemetry">
         <div class="tele-cell">
-          <div class="tele-val">~28 MB</div>
-          <div class="tele-key">纯标准库常驻 · 托盘自动休眠</div>
+          <div class="tele-val">~5 MB</div>
+          <div class="tele-key">纯原生 Swift Mac 液态玻璃版</div>
         </div>
         <div class="tele-cell">
           <div class="tele-val">7 Tools</div>
           <div class="tele-key">零依赖 MCP · 一键 Agent 装好</div>
         </div>
         <div class="tele-cell">
-          <div class="tele-val">／ · 、、</div>
-          <div class="tele-key">中文免切输入法斜杠排版</div>
+          <div class="tele-val">图文一体</div>
+          <div class="tele-key">复制自动内嵌图片 + 5 套杂志皮肤</div>
         </div>
         <div class="tele-cell">
-          <div class="tele-val">Win · M1</div>
-          <div class="tele-key">原生签名跨平台支持</div>
+          <div class="tele-val">HTML 预览</div>
+          <div class="tele-key">源码一键复制 + 零进程沙盒渲染</div>
         </div>
       </div>
     </header>
@@ -859,34 +859,34 @@
 
       <div class="bento">
         <div class="bento-card">
-          <span class="card-code">01 / TRAY SLEEP &amp; AUTOSTART</span>
-          <h3>托盘常驻休眠 · 开机静默自启</h3>
-          <p>纯标准库内核 + 隐藏进托盘自动挂起 WebView2 与回收工作集；可自由选择点 × 进托盘或直接退出，开机静默驻留、双击/空格毫秒直出。</p>
+          <span class="card-code">01 / SWIFT NATIVE MAC + WIN</span>
+          <h3>Mac 纯原生液态水滴玻璃 · 双端极速低耗</h3>
+          <p>Mac 版采用纯原生 Swift + AppKit + WKWebView 重构（~5MB 体积、单击即响、原生 URLSession 自动更新、一键设默认打开）；Windows 保持纯标准库托盘休眠高稳架构。</p>
         </div>
         <div class="bento-card">
-          <span class="card-code">02 / MCP AI EDITION</span>
-          <h3>内置 MCP 服务 · 一键交给 Agent 自动安装</h3>
-          <p>零依赖标准 stdio MCP 协议，开放工作区检索、读写、新建与唤起 DeskMD 预览 7 大工具；设置内一键复制安装指令，发给主流 AI Agent 即刻接通。</p>
+          <span class="card-code">02 / UNIFIED OUTPUT &amp; MAGAZINE</span>
+          <h3>全新「输出」中心 · 5 套杂志级公众号排版</h3>
+          <p>收敛公众号排版、带内嵌图片的图文一体复制、HTML 源码一键复制与高清长图导出；重做旗舰蓝刊、暖纸书卷、深墨极客、森氧杂志与小红书视觉卡。</p>
         </div>
         <div class="bento-card">
-          <span class="card-code">03 / PARAGRAPH FLOW WRITING</span>
-          <h3>段落感心流写作 · 中文免切输入法</h3>
-          <p>同一段自动折行紧凑连贯，回车换行段距清晰拉开；内置行级轻语法层次、中文 <code>／</code> / <code>、、</code> 呼出菜单、括号自动配对包裹、段聚焦模式与 <code>Ctrl+F</code> 查找替换。</p>
+          <span class="card-code">03 / HTML &amp; CODE SANDBOX</span>
+          <h3>HTML 源码一键复制 · 代码零进程实时预览</h3>
+          <p>支持直接浏览 .html / .css / .js / .json / .py / .svg 代码文件，并在隔离沙盒中毫秒预览网页与 SVG 效果，关闭即释放内存、绝不增加后台进程。</p>
         </div>
         <div class="bento-card">
-          <span class="card-code">04 / LOW-GLARE OPTICS</span>
-          <h3>昼夜 6 套莫兰迪护眼主题 · 6 款精选字体</h3>
-          <p>告别刺眼纯白与纯黑光晕，6 套主题联动重塑标题、引用与正文字色；独立撞色选中与移开即消指向提示，久看零疲劳。</p>
+          <span class="card-code">04 / PARAGRAPH FLOW WRITING</span>
+          <h3>段落感心流写作 · 中文免切输入法斜杠</h3>
+          <p>段内自动折行紧凑连贯、回车段距疏朗，支持行级轻语法、中文 <code>／</code> / <code>、、</code> 呼出排版菜单、括号自动配对包裹、段聚焦、<code>Ctrl+F</code> 查找替换与文件树多层建目录。</p>
         </div>
         <div class="bento-card">
-          <span class="card-code">05 / KEYBOARD VELOCITY</span>
-          <h3>自定义切笔记快捷键 · Ctrl+P 模糊秒切</h3>
-          <p>默认 <code>Ctrl+Tab</code> / <code>Ctrl+Shift+Tab</code> 与 <code>Ctrl+1~9</code> 在多篇笔记间丝滑切换（支持自由改键），搭配 <code>Ctrl+P</code> 命令面板与独立多步撤回栈。</p>
+          <span class="card-code">05 / MCP AI EDITION</span>
+          <h3>内置零依赖 MCP · 一键给 Agent 自动安装</h3>
+          <p>标准 stdio JSON-RPC 2.0 开放 7 大本地知识库工具，严格锁定已授权工作区白名单；设置内一键复制安装指令，发给 Antigravity / Claude / Cursor / Codex 即刻接通。</p>
         </div>
         <div class="bento-card">
-          <span class="card-code">06 / LOCAL SOVEREIGNTY</span>
-          <h3>100% 本地离线 · 拖图入文与公众号直出</h3>
-          <p>直接读写硬盘原 <code>.md</code> / <code>.txt</code>，支持拖入/粘贴图片自动存 <code>assets/</code>、5 分区实时搜索设置中心、副本自动备份与 5 套富文本一键复制。</p>
+          <span class="card-code">06 / AUTO UPDATE &amp; OPTICS</span>
+          <h3>应用内自动更新 · 昼夜 6 套莫兰迪护眼主题</h3>
+          <p>支持启动静默检查与一键自动更新（Windows 保留配置热替换，macOS 自动挂载新版 .dmg）；自定义 <code>Ctrl+Tab</code> 切笔记与 5 分区实时搜索设置中心。</p>
         </div>
       </div>
     </section>
@@ -943,7 +943,7 @@
 
     <footer>
       <div class="container">
-        DeskMD v2.8 · Crafted for Calm, Speed &amp; AI MCP · Open Source under MIT License · <a href="https://github.com/yannyn3" target="_blank">@yannyn3</a>
+        DeskMD v2.9 · Native Swift Mac Liquid Glass &amp; Windows Ultra-Light · Open Source under MIT License · <a href="https://github.com/yannyn3" target="_blank">@yannyn3</a>
       </div>
     </footer>
   </div>
@@ -951,7 +951,7 @@
   <script>
     // ==================== 自动识别系统 + 拉取 GitHub 最新版直链（点击即自动下载！） ====================
     (function initAutoLatestDownload() {
-      const FALLBACK_VER = "v2.8.1";
+      const FALLBACK_VER = "v2.9.0";
       const BASE_DL = `https://github.com/yannyn3/DeskMD/releases/latest/download`;
       const isMac = /Mac|iPhone|iPad|Macintosh/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
 

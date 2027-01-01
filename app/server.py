@@ -115,6 +115,7 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableWinLockBtn": True,
     "skipRemoveConfirm": False,
     "enableTxtFiles": True,
+    "enableCodeFiles": True,
     "multiFileMode": "tabs",
     "enableSyncScroll": True,
     "enableLiveSpotlight": True,
@@ -269,10 +270,17 @@ def all_workspaces(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+CODE_EXTS = {".html", ".htm", ".css", ".js", ".ts", ".json", ".py", ".sh", ".yaml", ".yml", ".xml", ".svg"}
+
+
 def active_exts(cfg: dict[str, Any]) -> set[str]:
-    if cfg.get("ui_settings", {}).get("enableTxtFiles", True):
-        return {".md", ".markdown", ".mdown", ".txt"}
-    return {".md", ".markdown", ".mdown"}
+    exts = {".md", ".markdown", ".mdown"}
+    ui = cfg.get("ui_settings", {})
+    if ui.get("enableTxtFiles", True):
+        exts.add(".txt")
+    if ui.get("enableCodeFiles", True):
+        exts |= CODE_EXTS
+    return exts
 
 
 def add_recent_file(cfg: dict[str, Any], file_path: str) -> None:
@@ -413,7 +421,10 @@ def _pick_file_dialog(title: str) -> str:
     root.attributes("-topmost", True)
     fp = filedialog.askopenfilename(
         title=title,
-        filetypes=[("Markdown / 文本文件", "*.md *.markdown *.txt"), ("所有文件", "*.*")],
+        filetypes=[
+            ("Markdown / 文本 / 代码文件", "*.md *.markdown *.txt *.html *.htm *.css *.js *.ts *.json *.py *.svg *.yaml *.yml *.xml"),
+            ("所有文件", "*.*"),
+        ],
     )
     root.destroy()
     return fp or ""
@@ -612,7 +623,7 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 reg = qs.get("register", "false").lower() == "true"
                 target = Path(fpath).resolve()
                 cfg = load_config()
-                if reg and target.exists() and target.is_file() and target.suffix.lower() in {".md", ".markdown", ".mdown", ".txt"}:
+                if reg and target.exists() and target.is_file() and target.suffix.lower() in ({" .md".strip(), ".markdown", ".mdown", ".txt"} | CODE_EXTS):
                     register_external_file(str(target))
                     cfg = load_config()
                 if not is_path_allowed(target, cfg):

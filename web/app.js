@@ -66,6 +66,7 @@
       enableWinLockBtn: true,
       skipRemoveConfirm: false,
       enableTxtFiles: true,
+      enableCodeFiles: true,
       multiFileMode: "tabs",
       enableSyncScroll: true,
       enableLiveSpotlight: true,
@@ -107,6 +108,10 @@
     pendingRemoveAction: null,
     pendingParentDir: "",
     updateInfo: null,
+    lastRenderedKey: "",
+    htmlModalMode: "inline",
+    htmlCustomPreview: "",
+    codePreviewMode: "code",
     mcpAgentPrompt: "",
     workspaceFilesFlat: [],
     find: { matches: [], idx: -1 },
@@ -561,6 +566,7 @@
   }
 
   function setView(view, persist = true) {
+    const prev = state.view;
     state.view = view;
     elApp.setAttribute("data-view", view);
     document.querySelectorAll(".topbar .seg-btn").forEach((b) => {
@@ -574,7 +580,11 @@
       elCanvas.classList.add("width-desktop");
     }
     if (persist && !state.quickMode) scheduleSaveSession({ lastView: view });
-    renderPreview();
+    // 仅在内容尚未渲染或首次进入渲染态时才重绘，切视图毫秒级零卡顿！
+    const curKey = `${state.currentFile ? state.currentFile.path : ""}:${elEditor.value.length}:${state.codePreviewMode}`;
+    if (view !== "write" && (state.lastRenderedKey !== curKey || prev === "write")) {
+      renderPreview();
+    }
   }
 
   function setSkin(skin, persist = true) {
@@ -664,8 +674,8 @@
     const u = state.uiSettings;
 
     // 显隐开关
-    $("seg-publish-btn").hidden = !u.enableWechatMode;
-    $("btn-copy-wechat").hidden = !u.enableWechatCopyBtn;
+    if ($("menu-wechat-mode")) $("menu-wechat-mode").hidden = !u.enableWechatMode;
+    if ($("menu-copy-wechat")) $("menu-copy-wechat").hidden = !u.enableWechatCopyBtn;
     $("export-dropdown-wrap").hidden = !u.enableExportMenu;
     $("btn-quick-mini").hidden = !u.enableQuickPreviewBtn;
     $("btn-toggle-toc").hidden = !u.enableTocBtn;
@@ -721,6 +731,7 @@
       "opt-toc-btn": "enableTocBtn",
       "opt-win-lock-btn": "enableWinLockBtn",
       "opt-txt-files": "enableTxtFiles",
+      "opt-code-files": "enableCodeFiles",
       "opt-sync-scroll": "enableSyncScroll",
       "opt-live-spotlight": "enableLiveSpotlight",
       "opt-auto-save": "enableAutoSave",
@@ -835,11 +846,36 @@
       $("opt-autostart").checked = sys.autostart_enabled;
     }
     const winSec = $("settings-win-section");
+    const chip = (label, ok) => `<span class="status-chip ${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
     if (!sys || !sys.is_windows) {
-      winSec.innerHTML = `<div class="settings-section-title">macOS 跨平台模式（支持 Apple Silicon M1/M2/M3/M4）</div><div class="sys-tip-box">当前运行在 macOS：在访达中右键 <code>.md</code> / <code>.txt</code> → 显示简介 → 打开方式设为 DeskMD 即可极速直览；开机自启通过标准 LaunchAgent 配置。</div>`;
+      const chips = [
+        chip(".md 默认打开", Boolean(sys && sys.default_md_progid)),
+        chip(".txt 默认打开", Boolean(sys && sys.default_txt_progid)),
+        chip("开机自动启动", Boolean(sys && sys.autostart_enabled)),
+        chip("苹果液态水滴界面", true),
+      ].join("");
+      winSec.innerHTML = `
+        <div class="settings-section-title">macOS 原生默认打开与系统关联（Apple Silicon M1+）</div>
+        <div id="sys-status-bar" class="sys-status-bar">${chips}</div>
+        <div class="sys-action-grid">
+          <button id="mac-btn-default-md" class="btn btn-primary btn-sm">设为 .md 默认打开软件</button>
+          <button id="mac-btn-default-txt" class="btn btn-soft btn-sm">设为 .txt 默认打开软件</button>
+        </div>
+        <div class="sys-tip-box">提示：点击上方按钮将调用 macOS 原生系统接口一键注册默认打开；也可在访达右键任意 <code>.md</code> → 显示简介 → 全部更改确认。</div>`;
+      const btnMd = winSec.querySelector("#mac-btn-default-md");
+      const btnTxt = winSec.querySelector("#mac-btn-default-txt");
+      if (btnMd) btnMd.onclick = async () => {
+        const r = await api("/api/system/default-ext", { method: "POST", body: JSON.stringify({ ext: ".md" }) });
+        if (r.status) renderSystemStatus(r.status);
+        showToast(r.message || "已设为 .md 默认打开软件");
+      };
+      if (btnTxt) btnTxt.onclick = async () => {
+        const r = await api("/api/system/default-ext", { method: "POST", body: JSON.stringify({ ext: ".txt" }) });
+        if (r.status) renderSystemStatus(r.status);
+        showToast(r.message || "已设为 .txt 默认打开软件");
+      };
       return;
     }
-    const chip = (label, ok) => `<span class="status-chip ${ok ? "ok" : ""}">${ok ? "✓" : "○"} ${label}</span>`;
     $("sys-status-bar").innerHTML = [
       chip("右键极速小窗 (.md/.txt)", sys.context_menu_md && sys.context_menu_txt),
       chip(".md 默认关联", sys.default_md_progid),
@@ -920,7 +956,7 @@
     else if (action === "toggleToc") $("btn-toggle-toc").click();
     else if (action === "toggleZen") setZenMode(!state.zenMode);
     else if (action === "toggleTheme") $("btn-toggle-theme").click();
-    else if (action === "copyWechat") $("btn-copy-wechat").click();
+    else if (action === "copyWechat") copyRichTextWithImages();
     else if (action === "newFile") $("btn-new-file").click();
     else if (action === "openSettings") $("btn-open-settings").click();
     else if (action === "insertTable") openTableEditor(-1);
@@ -1982,10 +2018,79 @@
     return tables;
   }
 
+  const CODE_FILE_LANG = {
+    ".html": "html", ".htm": "html", ".svg": "xml", ".xml": "xml",
+    ".css": "css", ".js": "javascript", ".ts": "typescript",
+    ".json": "json", ".py": "python", ".sh": "bash", ".yaml": "yaml", ".yml": "yaml",
+  };
+
+  function getCurrentCodeExt() {
+    if (!state.currentFile || !state.currentFile.name) return "";
+    const m = state.currentFile.name.toLowerCase().match(/(\.[a-z0-9]+)$/);
+    const ext = m ? m[1] : "";
+    return CODE_FILE_LANG[ext] ? ext : "";
+  }
+
   async function renderPreview() {
     const md = elEditor.value;
     updateCursorStats();
     if (!state.currentFile && !md.trim()) return;
+    state.lastRenderedKey = `${state.currentFile ? state.currentFile.path : ""}:${md.length}:${state.codePreviewMode}`;
+
+    // 代码 / HTML 文件专属高亮与沙盒实时预览模式
+    const codeExt = getCurrentCodeExt();
+    if (codeExt) {
+      const lang = CODE_FILE_LANG[codeExt] || "plaintext";
+      const canLive = (codeExt === ".html" || codeExt === ".htm" || codeExt === ".svg");
+      const showLive = canLive && state.codePreviewMode === "live";
+      elPreview.innerHTML = "";
+      const bar = document.createElement("div");
+      bar.className = "code-file-bar";
+      bar.innerHTML = `<span>代码文件 · <strong>${escapeHtml(state.currentFile.name)}</strong> (${escapeHtml(lang.toUpperCase())})</span>`;
+      const right = document.createElement("div");
+      right.style.cssText = "display:flex;gap:6px;align-items:center";
+      if (canLive) {
+        const bCode = document.createElement("button");
+        bCode.className = "btn btn-xs " + (!showLive ? "btn-primary" : "btn-soft");
+        bCode.textContent = "代码源码";
+        bCode.onclick = () => { state.codePreviewMode = "code"; renderPreview(); };
+        const bLive = document.createElement("button");
+        bLive.className = "btn btn-xs " + (showLive ? "btn-primary" : "btn-soft");
+        bLive.textContent = "▶ 网页实时预览";
+        bLive.onclick = () => { state.codePreviewMode = "live"; renderPreview(); };
+        right.appendChild(bCode);
+        right.appendChild(bLive);
+      }
+      const bCopy = document.createElement("button");
+      bCopy.className = "btn btn-xs btn-soft";
+      bCopy.textContent = "一键复制代码";
+      bCopy.onclick = () => copyPlainText(md, "已复制完整代码内容");
+      right.appendChild(bCopy);
+      bar.appendChild(right);
+      elPreview.appendChild(bar);
+
+      if (showLive) {
+        const ifr = document.createElement("iframe");
+        ifr.className = "code-inline-iframe";
+        ifr.setAttribute("sandbox", "allow-scripts");
+        ifr.srcdoc = codeExt === ".svg"
+          ? `<!DOCTYPE html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#faf9f6">${md}</body></html>`
+          : md;
+        elPreview.appendChild(ifr);
+      } else {
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.className = `language-${lang}`;
+        code.textContent = md;
+        pre.appendChild(code);
+        elPreview.appendChild(pre);
+        if (window.hljs) {
+          try { window.hljs.highlightElement(code); } catch (_) {}
+        }
+      }
+      elToc.innerHTML = `<div class="toc-empty">代码文件模式（${escapeHtml(lang.toUpperCase())}）</div>`;
+      return;
+    }
 
     // 按需懒加载 KaTeX（仅含数学公式时加载）
     if (/(?:\$\$[\s\S]+?\$\$|(?<!\$)\$(?!\$)[^\n$]+?\$)/.test(md) && !window.katex) {
@@ -2017,8 +2122,40 @@
         box.appendChild(mDiv);
         codeEl.parentElement.replaceWith(box);
         mermaidNodes.push(mDiv);
-      } else if (window.hljs) {
-        try { window.hljs.highlightElement(codeEl); } catch (_) {}
+      } else {
+        if (window.hljs) {
+          try { window.hljs.highlightElement(codeEl); } catch (_) {}
+        }
+        const preEl = codeEl.parentElement;
+        if (preEl && !preEl.querySelector(".code-block-actions")) {
+          preEl.classList.add("code-block-wrap");
+          const rawCode = codeEl.textContent || "";
+          const actions = document.createElement("div");
+          actions.className = "code-block-actions";
+          if (/\blanguage-(html|htm|svg)\b/i.test(cls)) {
+            const pvBtn = document.createElement("button");
+            pvBtn.className = "code-action-btn";
+            pvBtn.textContent = "▶ 实时预览";
+            pvBtn.onclick = (e) => {
+              e.stopPropagation();
+              const isSvg = /\blanguage-svg\b/i.test(cls);
+              const docHtml = isSvg
+                ? `<!DOCTYPE html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff">${rawCode}</body></html>`
+                : rawCode;
+              openHtmlModal("sandbox", docHtml, "代码块实时沙盒预览");
+            };
+            actions.appendChild(pvBtn);
+          }
+          const cpBtn = document.createElement("button");
+          cpBtn.className = "code-action-btn";
+          cpBtn.textContent = "复制";
+          cpBtn.onclick = (e) => {
+            e.stopPropagation();
+            copyPlainText(rawCode, "已复制代码块");
+          };
+          actions.appendChild(cpBtn);
+          preEl.appendChild(actions);
+        }
       }
     });
 
@@ -2763,84 +2900,161 @@
     hideSelectionBubble();
   });
 
-  // ==================== 公众号富文本内联复制 & 导出 ====================
+  // ==================== 5 套旗舰杂志公众号内联复制（带 Base64 图片内嵌） & HTML/代码沙盒弹窗 ====================
   const SKIN_INLINE = {
     "business-blue": {
-      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.8;color:#222;",
-      h1: "font-size:22px;font-weight:700;color:#1e3a8a;border-bottom:2px solid #2563eb;padding-bottom:8px;margin:20px 0 14px;",
-      h2: "font-size:18px;font-weight:700;color:#1e40af;border-left:4px solid #2563eb;padding-left:10px;margin:22px 0 12px;",
-      h3: "font-size:16px;font-weight:700;color:#1f2937;margin:16px 0 8px;",
-      blockquote: "margin:14px 0;padding:10px 14px;border-left:4px solid #2563eb;background:#eff6ff;color:#334155;border-radius:0 6px 6px 0;",
+      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15.5px;line-height:1.85;color:#1e293b;letter-spacing:0.015em;padding:4px 2px;",
+      h1: "font-size:23px;font-weight:700;color:#0f2557;border-bottom:3px solid #2563eb;padding-bottom:10px;margin:20px 0 16px;letter-spacing:0.01em;",
+      h2: "font-size:18px;font-weight:700;color:#1d4ed8;border-left:4px solid #2563eb;background:#f0f6ff;padding:7px 14px;border-radius:0 8px 8px 0;margin:24px 0 12px;",
+      h3: "font-size:16px;font-weight:700;color:#1e293b;margin:18px 0 8px;",
+      blockquote: "margin:16px 0;padding:13px 16px;border-left:4px solid #3b82f6;background:#f0f6ff;color:#334155;border-radius:0 10px 10px 0;",
       strong: "color:#1d4ed8;font-weight:700;",
+      th: "border:1px solid #cbd5e1;background:#eff6ff;color:#1e3a8a;padding:9px 11px;text-align:left;font-weight:700;",
     },
     "warm-paper": {
-      wrap: "font-family:'Songti SC','PingFang SC','Microsoft YaHei',serif;font-size:15.5px;line-height:1.85;color:#2f2a24;background:#fbf8f1;padding:16px;border-radius:8px;",
-      h1: "font-size:22px;font-weight:700;color:#6b4423;border-bottom:1.5px solid #d6c3a5;padding-bottom:8px;margin:18px 0 14px;",
-      h2: "font-size:18px;font-weight:700;color:#8c5319;border-bottom:1px dashed #e2d5bf;padding-bottom:6px;margin:22px 0 12px;",
-      h3: "font-size:16px;font-weight:700;color:#6b4423;margin:16px 0 8px;",
-      blockquote: "margin:14px 0;padding:10px 14px;border-left:4px solid #b7791f;background:#f4ecdc;color:#5c4938;border-radius:0 6px 6px 0;",
-      strong: "color:#8c5319;font-weight:700;",
+      wrap: "font-family:'Songti SC','Noto Serif SC','PingFang SC','Microsoft YaHei',serif;font-size:15.5px;line-height:1.9;color:#332920;background:#fbf7ee;padding:18px 16px;border-radius:10px;border:1px solid #e6dac4;",
+      h1: "font-size:23px;font-weight:700;color:#5c3718;text-align:center;border-bottom:3px double #d1b892;padding-bottom:10px;margin:18px 0 16px;letter-spacing:0.04em;",
+      h2: "font-size:18px;font-weight:700;color:#7c4819;border-bottom:1.5px solid #decba9;padding-bottom:7px;margin:24px 0 12px;letter-spacing:0.03em;",
+      h3: "font-size:16px;font-weight:700;color:#5c3718;margin:18px 0 8px;",
+      blockquote: "margin:16px 0;padding:13px 16px;border-left:3px solid #a8702a;background:#f4ebd8;color:#594633;border-radius:8px;",
+      strong: "color:#8c4818;font-weight:700;",
+      th: "border:1px solid #decba9;background:#efe4cc;color:#5c3718;padding:9px 11px;text-align:left;font-weight:700;",
     },
     "geek-code": {
-      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.8;color:#1f2937;",
-      h1: "font-size:22px;font-weight:700;color:#0f172a;border-bottom:2px solid #06b6d4;padding-bottom:8px;margin:18px 0 14px;",
-      h2: "font-size:17px;font-weight:700;color:#38bdf8;background:#0f172a;display:inline-block;padding:4px 12px;border-radius:6px;margin:22px 0 12px;",
-      h3: "font-size:16px;font-weight:700;color:#0e7490;margin:16px 0 8px;",
-      blockquote: "margin:14px 0;padding:10px 14px;border-left:4px solid #06b6d4;background:#ecfeff;color:#155e75;border-radius:0 6px 6px 0;",
+      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15.2px;line-height:1.85;color:#1e293b;",
+      h1: "font-size:22px;font-weight:700;color:#0f172a;border-bottom:2px solid #06b6d4;padding-bottom:10px;margin:18px 0 16px;",
+      h2: "font-size:17px;font-weight:700;color:#38bdf8;background:#0f172a;display:inline-block;padding:5px 15px;border-radius:8px;margin:24px 0 12px;",
+      h3: "font-size:16px;font-weight:700;color:#0e7490;margin:18px 0 8px;",
+      blockquote: "margin:16px 0;padding:13px 16px;border-left:4px solid #06b6d4;background:#f0fdfa;color:#155e75;border-radius:0 10px 10px 0;",
       strong: "color:#0284c7;font-weight:700;",
+      th: "border:1px solid #334155;background:#0f172a;color:#e2e8f0;padding:9px 11px;text-align:left;font-weight:700;",
     },
     "fresh-mag": {
-      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.82;color:#262626;",
-      h1: "font-size:22px;font-weight:700;color:#14532d;border-bottom:2px solid #16a34a;padding-bottom:8px;margin:18px 0 14px;",
-      h2: "font-size:18px;font-weight:700;color:#166534;border-left:4px solid #22c55e;padding-left:10px;margin:22px 0 12px;",
-      h3: "font-size:16px;font-weight:700;color:#15803d;margin:16px 0 8px;",
-      blockquote: "margin:14px 0;padding:10px 14px;border-left:4px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:0 6px 6px 0;",
+      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15.5px;line-height:1.86;color:#223429;",
+      h1: "font-size:22px;font-weight:700;color:#14532d;border-bottom:2px solid #86efac;padding-bottom:10px;margin:18px 0 16px;",
+      h2: "font-size:17.5px;font-weight:700;color:#166534;border-left:4px solid #16a34a;background:#ecfdf3;display:inline-block;padding:5px 16px;border-radius:4px 999px 999px 4px;margin:24px 0 12px;",
+      h3: "font-size:16px;font-weight:700;color:#15803d;margin:18px 0 8px;",
+      blockquote: "margin:16px 0;padding:13px 16px;border-left:4px solid #22c55e;background:#f2fbf5;color:#1e4d31;border-radius:10px;",
       strong: "color:#15803d;font-weight:700;",
+      th: "border:1px solid #bbf7d0;background:#e8f7ee;color:#14532d;padding:9px 11px;text-align:left;font-weight:700;",
     },
     "xhs-card": {
-      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.82;color:#222;",
-      h1: "font-size:22px;font-weight:700;color:#e11d48;border-bottom:2px solid #fda4af;padding-bottom:8px;margin:18px 0 14px;",
-      h2: "font-size:17px;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fecdd3;display:inline-block;padding:3px 12px;border-radius:999px;margin:20px 0 10px;",
+      wrap: "font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15.2px;line-height:1.85;color:#262224;background:#fffafa;padding:18px 16px;border-radius:14px;border:1px solid #fecdd3;border-top:4px solid #f43f5e;",
+      h1: "font-size:22px;font-weight:700;color:#be123c;border-bottom:2px dashed #fda4af;padding-bottom:10px;margin:16px 0 14px;",
+      h2: "font-size:17px;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fda4af;display:inline-block;padding:4px 15px;border-radius:999px;margin:22px 0 12px;",
       h3: "font-size:16px;font-weight:700;color:#9f1239;margin:16px 0 8px;",
-      blockquote: "margin:14px 0;padding:10px 14px;border-left:4px solid #f43f5e;background:#fff1f2;color:#881337;border-radius:0 8px 8px 0;",
+      blockquote: "margin:16px 0;padding:13px 16px;border-left:4px solid #f43f5e;background:#fff5f6;color:#881337;border-radius:10px;",
       strong: "color:#e11d48;font-weight:700;",
+      th: "border:1px solid #fecdd3;background:#fff1f2;color:#9f1239;padding:9px 11px;text-align:left;font-weight:700;",
     },
   };
 
-  function buildWeChatHtml() {
+  const imgDataUrlCache = new Map();
+  function imgToDataUrlSync(imgEl) {
+    try {
+      const src = imgEl.getAttribute("src") || "";
+      if (!src || src.startsWith("data:")) return src;
+      if (imgDataUrlCache.has(src)) return imgDataUrlCache.get(src);
+      if (!imgEl.complete || !imgEl.naturalWidth) return src;
+      const maxDim = 1600;
+      let w = imgEl.naturalWidth;
+      let h = imgEl.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      const cv = document.createElement("canvas");
+      cv.width = w;
+      cv.height = h;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(imgEl, 0, 0, w, h);
+      const dataUrl = cv.toDataURL("image/png");
+      if (imgDataUrlCache.size > 28) imgDataUrlCache.clear();
+      imgDataUrlCache.set(src, dataUrl);
+      return dataUrl;
+    } catch (_) {
+      return imgEl.getAttribute("src") || "";
+    }
+  }
+
+  async function fetchImgAsDataUrl(src) {
+    if (!src || src.startsWith("data:")) return src;
+    if (imgDataUrlCache.has(src)) return imgDataUrlCache.get(src);
+    try {
+      const resp = await fetch(src);
+      if (!resp.ok) return src;
+      const blob = await resp.blob();
+      const dataUrl = await new Promise((resolve) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || src));
+        fr.onerror = () => resolve(src);
+        fr.readAsDataURL(blob);
+      });
+      if (imgDataUrlCache.size > 28) imgDataUrlCache.clear();
+      imgDataUrlCache.set(src, dataUrl);
+      return dataUrl;
+    } catch (_) {
+      return src;
+    }
+  }
+
+  function buildWeChatHtml(inlineDataMap = null) {
     const style = SKIN_INLINE[state.skin] || SKIN_INLINE["business-blue"];
     const clone = elPreview.cloneNode(true);
-    clone.querySelectorAll(".table-edit-trigger").forEach((n) => n.remove());
+    clone.querySelectorAll(".table-edit-trigger, .code-block-actions, .code-file-bar").forEach((n) => n.remove());
     clone.querySelectorAll(".spotlight-active").forEach((n) => n.classList.remove("spotlight-active"));
     clone.querySelectorAll("h1").forEach((n) => n.setAttribute("style", style.h1));
     clone.querySelectorAll("h2").forEach((n) => n.setAttribute("style", style.h2));
     clone.querySelectorAll("h3, h4").forEach((n) => n.setAttribute("style", style.h3));
-    clone.querySelectorAll("p").forEach((n) => n.setAttribute("style", "margin:10px 0;line-height:1.8;"));
+    clone.querySelectorAll("p").forEach((n) => n.setAttribute("style", "margin:12px 0;line-height:1.85;"));
     clone.querySelectorAll("blockquote").forEach((n) => n.setAttribute("style", style.blockquote));
     clone.querySelectorAll("strong").forEach((n) => n.setAttribute("style", style.strong));
     clone.querySelectorAll("ul, ol").forEach((n) => n.setAttribute("style", "padding-left:22px;margin:10px 0;"));
-    clone.querySelectorAll("li").forEach((n) => n.setAttribute("style", "margin:5px 0;line-height:1.75;"));
-    clone.querySelectorAll("pre").forEach((n) => n.setAttribute("style", "background:#181c24;color:#e6edf3;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.55;margin:12px 0;"));
+    clone.querySelectorAll("li").forEach((n) => n.setAttribute("style", "margin:6px 0;line-height:1.8;"));
+    clone.querySelectorAll("pre").forEach((n) => n.setAttribute("style", "background:#161b26;color:#e6edf3;padding:15px 16px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.58;margin:14px 0;"));
     clone.querySelectorAll("code").forEach((n) => {
       if (n.parentElement && n.parentElement.tagName !== "PRE") n.setAttribute("style", "background:#f1f5f9;color:#0f172a;padding:2px 6px;border-radius:4px;font-size:13.5px;");
     });
-    clone.querySelectorAll("table").forEach((n) => n.setAttribute("style", "width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;"));
-    clone.querySelectorAll("th").forEach((n) => n.setAttribute("style", "border:1px solid #d1d5db;background:#f3f4f6;padding:8px 10px;text-align:left;font-weight:700;"));
+    clone.querySelectorAll("table").forEach((n) => n.setAttribute("style", "width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;"));
+    clone.querySelectorAll("th").forEach((n) => n.setAttribute("style", style.th || "border:1px solid #d1d5db;background:#f3f4f6;padding:8px 10px;text-align:left;font-weight:700;"));
     clone.querySelectorAll("td").forEach((n) => n.setAttribute("style", "border:1px solid #e5e7eb;padding:8px 10px;text-align:left;"));
-    clone.querySelectorAll("img").forEach((n) => n.setAttribute("style", "max-width:100%;border-radius:8px;margin:10px 0;display:block;"));
+    clone.querySelectorAll("img").forEach((n) => {
+      const orig = n.getAttribute("src") || "";
+      if (inlineDataMap && inlineDataMap.has(orig)) {
+        n.setAttribute("src", inlineDataMap.get(orig));
+      }
+      n.setAttribute("style", "max-width:100%;border-radius:10px;margin:12px auto;display:block;");
+    });
     return `<section style="${style.wrap}">${clone.innerHTML}</section>`;
   }
 
-  $("btn-copy-wechat").onclick = async () => {
-    const html = buildWeChatHtml();
+  async function buildWeChatHtmlWithEmbeddedImages() {
+    const imgs = Array.from(elPreview.querySelectorAll("img"));
+    const map = new Map();
+    for (const img of imgs) {
+      const raw = img.getAttribute("src") || "";
+      if (!raw || raw.startsWith("data:") || map.has(raw)) continue;
+      let dataUrl = imgToDataUrlSync(img);
+      if (!dataUrl.startsWith("data:")) dataUrl = await fetchImgAsDataUrl(raw);
+      if (dataUrl.startsWith("data:")) map.set(raw, dataUrl);
+    }
+    return { html: buildWeChatHtml(map), embeddedCount: map.size };
+  }
+
+  async function copyRichTextWithImages() {
+    const { html, embeddedCount } = await buildWeChatHtmlWithEmbeddedImages();
     const plain = elPreview.innerText;
+    const tip = embeddedCount > 0
+      ? `已复制图文富文本（含 ${embeddedCount} 张内嵌图片，可直接粘贴到公众号 / Word / 飞书）`
+      : "已复制富文本，可直接粘贴到公众号 / Word / CMS";
     try {
       if (navigator.clipboard && window.ClipboardItem) {
         await navigator.clipboard.write([new ClipboardItem({
           "text/html": new Blob([html], { type: "text/html" }),
           "text/plain": new Blob([plain], { type: "text/plain" }),
         })]);
-        showToast("已复制富文本，可直接粘贴到公众号 / CMS");
+        showToast(tip);
         return;
       }
     } catch (_) {}
@@ -2856,7 +3070,90 @@
     sel.addRange(range);
     document.execCommand("copy");
     document.body.removeChild(tmp);
-    showToast("已复制富文本");
+    showToast(tip);
+  }
+
+  // 预览区原生 Ctrl+C / Cmd+C 复制选区时，自动把选中的本地图片转成 Base64 一并写入剪贴板！
+  elPreview.addEventListener("copy", (e) => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    const frag = sel.getRangeAt(0).cloneContents();
+    const wrap = document.createElement("div");
+    wrap.appendChild(frag);
+    const fragImgs = Array.from(wrap.querySelectorAll("img"));
+    if (!fragImgs.length) return;
+    const liveImgs = Array.from(elPreview.querySelectorAll("img"));
+    let converted = 0;
+    fragImgs.forEach((fImg) => {
+      const raw = fImg.getAttribute("src") || "";
+      if (!raw || raw.startsWith("data:")) return;
+      const match = liveImgs.find((li) => (li.getAttribute("src") || "") === raw || li.src === raw);
+      if (match) {
+        const durl = imgToDataUrlSync(match);
+        if (durl.startsWith("data:")) {
+          fImg.setAttribute("src", durl);
+          converted++;
+        }
+      }
+    });
+    if (converted > 0 && e.clipboardData) {
+      e.preventDefault();
+      wrap.querySelectorAll(".table-edit-trigger, .code-block-actions").forEach((n) => n.remove());
+      e.clipboardData.setData("text/html", wrap.innerHTML);
+      e.clipboardData.setData("text/plain", sel.toString());
+      showToast(`已复制选区内容（含 ${converted} 张内嵌图片）`);
+    }
+  });
+
+  // HTML 源码查看、一键复制与零进程沙盒实时预览弹窗
+  function buildStandaloneHtmlDoc(bodyHtml) {
+    const title = state.currentFile ? state.currentFile.name.replace(/\.(md|txt|html|htm)$/i, "") : "DeskMD导出文档";
+    return `<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>${escapeHtml(title)}</title>\n  <style>body{max-width:800px;margin:32px auto;padding:0 20px;background:#faf9f6;}</style>\n</head>\n<body>\n${bodyHtml}\n</body>\n</html>`;
+  }
+
+  function renderHtmlModalTab(tab) {
+    state.htmlModalMode = tab;
+    document.querySelectorAll("[data-htmltab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.htmltab === tab);
+    });
+    const codeBox = $("html-source-code");
+    const frame = $("sandbox-preview-frame");
+    const inlineHtml = buildWeChatHtml();
+    const standalone = state.htmlCustomPreview || buildStandaloneHtmlDoc(inlineHtml);
+    if (tab === "sandbox") {
+      codeBox.hidden = true;
+      frame.hidden = false;
+      frame.srcdoc = standalone;
+    } else {
+      frame.hidden = true;
+      frame.srcdoc = "";
+      codeBox.hidden = false;
+      codeBox.textContent = tab === "inline" ? inlineHtml : standalone;
+    }
+  }
+
+  function openHtmlModal(initialTab = "inline", customHtml = "", title = "HTML 源码与实时预览") {
+    state.htmlCustomPreview = customHtml || "";
+    if ($("html-modal-title")) $("html-modal-title").textContent = title;
+    $("html-modal").hidden = false;
+    renderHtmlModalTab(initialTab);
+  }
+
+  function closeHtmlModal() {
+    $("html-modal").hidden = true;
+    state.htmlCustomPreview = "";
+    if ($("sandbox-preview-frame")) $("sandbox-preview-frame").srcdoc = "";
+  }
+
+  document.querySelectorAll("[data-htmltab]").forEach((b) => {
+    b.onclick = () => renderHtmlModalTab(b.dataset.htmltab);
+  });
+  $("btn-close-html-modal").onclick = $("btn-done-html-modal").onclick = () => closeHtmlModal();
+  $("btn-copy-html-source").onclick = async () => {
+    const content = state.htmlModalMode === "inline"
+      ? (await buildWeChatHtmlWithEmbeddedImages()).html
+      : (state.htmlCustomPreview || buildStandaloneHtmlDoc((await buildWeChatHtmlWithEmbeddedImages()).html));
+    await copyPlainText(content, "已复制 HTML 代码（本地图片已自动内嵌）");
   };
 
   function downloadBlob(blob, filename) {
@@ -2869,7 +3166,8 @@
 
   async function exportHtml() {
     const title = state.currentFile ? state.currentFile.name.replace(/\.(md|txt)$/i, "") : "DeskMD导出文档";
-    const full = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>body{max-width:820px;margin:32px auto;padding:0 20px;background:#faf9f6;}</style></head><body>${buildWeChatHtml()}</body></html>`;
+    const { html } = await buildWeChatHtmlWithEmbeddedImages();
+    const full = buildStandaloneHtmlDoc(html);
     try {
       const res = await api("/api/export/html", {
         method: "POST",
@@ -2912,6 +3210,10 @@
   document.querySelectorAll(".topbar .seg-btn").forEach((b) => { b.onclick = () => setView(b.dataset.view); });
   document.querySelectorAll(".skin-pill").forEach((b) => { b.onclick = () => setSkin(b.dataset.skin); });
   document.querySelectorAll("#publish-bar .seg-btn").forEach((b) => { b.onclick = () => setCanvasWidth(b.dataset.width); });
+  $("btn-publish-copy").onclick = () => copyRichTextWithImages();
+  $("btn-publish-png").onclick = () => exportPng();
+  $("btn-publish-html").onclick = () => openHtmlModal("inline");
+  $("btn-publish-exit").onclick = () => setView("split");
 
   $("btn-toggle-sidebar").onclick = () => {
     const collapsed = $("sidebar-left").classList.toggle("collapsed");
@@ -3031,12 +3333,13 @@
   });
 
   // 所有弹窗支持点击遮罩关闭 + 新建文档/子文件夹支持回车提交 + 编辑区智能括号/Tab缩进
-  ["settings-modal", "table-modal", "newfile-modal", "newfolder-modal", "confirm-remove-modal", "quickopen-modal"].forEach((mid) => {
+  ["settings-modal", "table-modal", "newfile-modal", "newfolder-modal", "confirm-remove-modal", "quickopen-modal", "html-modal"].forEach((mid) => {
     $(mid).addEventListener("click", (e) => {
       if (e.target === $(mid)) {
         state.recordingShortcutKey = null;
         state.pendingRemoveAction = null;
-        $(mid).hidden = true;
+        if (mid === "html-modal") closeHtmlModal();
+        else $(mid).hidden = true;
       }
     });
   });
@@ -3468,7 +3771,9 @@
       if (window.pywebview && window.pywebview.api && window.pywebview.api.quit_app) {
         window.pywebview.api.quit_app();
       } else {
-        showToast("当前在浏览器预览模式，直接关闭标签页即可退出");
+        api("/api/system/quit", { method: "POST", body: JSON.stringify({}) }).catch(() => {
+          showToast("当前在浏览器预览模式，直接关闭标签页即可退出");
+        });
       }
     };
   }
@@ -3530,6 +3835,7 @@
     ["opt-toc-btn", "enableTocBtn", false],
     ["opt-win-lock-btn", "enableWinLockBtn", false],
     ["opt-txt-files", "enableTxtFiles", true],
+    ["opt-code-files", "enableCodeFiles", true],
     ["opt-sync-scroll", "enableSyncScroll", false],
     ["opt-live-spotlight", "enableLiveSpotlight", false],
     ["opt-auto-save", "enableAutoSave", false],
@@ -3853,7 +4159,18 @@
     b.onclick = async () => {
       expMenu.hidden = true;
       const t = b.dataset.export;
-      if (t === "saveas") {
+      if (t === "wechat-mode") {
+        setView("publish");
+      } else if (t === "copy-wechat") {
+        await copyRichTextWithImages();
+      } else if (t === "view-html") {
+        openHtmlModal("inline");
+      } else if (t === "preview-code") {
+        const ext = getCurrentCodeExt();
+        if (ext === ".html" || ext === ".htm") openHtmlModal("sandbox", elEditor.value, "HTML 实时预览");
+        else if (ext === ".svg") openHtmlModal("sandbox", `<!DOCTYPE html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff">${elEditor.value}</body></html>`, "SVG 实时预览");
+        else openHtmlModal("sandbox", "", "当前文档网页实时预览");
+      } else if (t === "saveas") {
         const res = await api("/api/file/save-as", {
           method: "POST",
           body: JSON.stringify({
@@ -4002,6 +4319,13 @@
     const mode = params.get("mode");
     const fileParam = params.get("file");
     const themeOverride = params.get("theme");
+    const osOverride = params.get("os");
+    const isMacOs = osOverride === "mac" || (!osOverride && /Mac|Macintosh/i.test(navigator.platform || navigator.userAgent || ""));
+    document.documentElement.setAttribute("data-os", isMacOs ? "mac" : "win");
+    // macOS 原生标题栏无需 pywebview-drag-region，彻底杜绝 WKWebView 吞掉首次按钮点击！
+    if (isMacOs) {
+      document.querySelectorAll(".pywebview-drag-region").forEach((el) => el.classList.remove("pywebview-drag-region"));
+    }
     state.frameless = params.get("frameless") === "1";
     $("win-controls").hidden = !state.frameless;
     $("win-resize-handles").hidden = !state.frameless;
@@ -4141,6 +4465,7 @@
       if (!$("confirm-remove-modal").hidden) { state.pendingRemoveAction = null; $("confirm-remove-modal").hidden = true; return; }
       if (!$("newfile-modal").hidden) { $("newfile-modal").hidden = true; return; }
       if (!$("newfolder-modal").hidden) { $("newfolder-modal").hidden = true; return; }
+      if (!$("html-modal").hidden) { closeHtmlModal(); return; }
       if (state.quickMode && window.pywebview && window.pywebview.api) {
         if (window.pywebview.api.dismiss_quick) window.pywebview.api.dismiss_quick();
         else window.pywebview.api.minimize();

@@ -16,7 +16,7 @@ if not getattr(sys, "frozen", False):
 from app import server as dserver
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "deskmd", "version": "2.8.1"}
+SERVER_INFO = {"name": "deskmd", "version": "2.9.0"}
 
 TOOLS: list[dict[str, Any]] = [
     {

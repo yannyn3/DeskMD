@@ -81,8 +81,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "DeskMD",
             "CFBundleDisplayName": "DeskMD",
-            "CFBundleShortVersionString": "2.8.1",
-            "CFBundleVersion": "2.8.1",
+            "CFBundleShortVersionString": "2.9.0",
+            "CFBundleVersion": "2.9.0",
             "LSMinimumSystemVersion": "12.0",
             "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {

@@ -2000,92 +2000,406 @@ html, body {
   overflow-x: auto;
 }
 
-/* 5 套公众号发布排版皮肤（仅在「公众号排版」模式下覆盖画布风格，每套自带独立撞色选区与指向色！） */
+/* 5 套旗舰杂志级公众号排版皮肤（1:1 同步至内联复制，每套自带独立撞色选区与高级视觉层次！） */
+.app-shell[data-view="publish"] .preview-canvas {
+  border-radius: 18px;
+  padding: 36px 34px 44px;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.08);
+}
+.app-shell[data-view="publish"] .preview-canvas.width-mobile {
+  max-width: 448px;
+  padding: 28px 22px 36px;
+}
+.app-shell[data-view="publish"] .md-preview {
+  font-size: 15.2px;
+  line-height: 1.85;
+  letter-spacing: 0.015em;
+}
+.app-shell[data-view="publish"] .md-preview pre {
+  position: relative;
+  padding: 36px 16px 14px;
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+}
+.app-shell[data-view="publish"] .md-preview pre::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5f56;
+  box-shadow: 17px 0 0 #ffbd2e, 34px 0 0 #27c93f;
+}
+.app-shell[data-view="publish"] .md-preview table {
+  border-radius: 10px;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+}
+.app-shell[data-view="publish"] .md-preview tr:nth-child(even) td {
+  background: rgba(128, 138, 156, 0.055);
+}
+
+/* 皮肤 1：旗舰蓝刊 */
 .app-shell[data-view="publish"] .skin-business-blue {
+  background: #ffffff !important;
+  border-top: 4px solid #2563eb;
   --spotlight-bg: rgba(245, 158, 11, 0.14);
   --spotlight-bar: #d97706;
   --spotlight-ring: rgba(245, 158, 11, 0.3);
   --selection-bg: #fde68a;
   --selection-text: #78350f;
 }
-.app-shell[data-view="publish"] .skin-business-blue .md-preview h1 { border-bottom: 2px solid #2563eb; color: #1e3a8a; }
-.app-shell[data-view="publish"] .skin-business-blue .md-preview h2 { padding-left: 11px; border-left: 4px solid #2563eb; color: #1e40af; background: transparent; }
-.app-shell[data-view="publish"] .skin-business-blue .md-preview blockquote { border-left-color: #2563eb; background: #eff6ff; color: #334155; }
+.app-shell[data-view="publish"] .skin-business-blue .md-preview { color: #1e293b; }
+.app-shell[data-view="publish"] .skin-business-blue .md-preview h1 {
+  font-size: 1.62em;
+  color: #0f2557;
+  border-bottom: none;
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+  position: relative;
+}
+.app-shell[data-view="publish"] .skin-business-blue .md-preview h1::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+}
+.app-shell[data-view="publish"] .skin-business-blue .md-preview h2 {
+  font-size: 1.2em;
+  padding: 7px 14px;
+  border-left: 4px solid #2563eb;
+  border-radius: 0 10px 10px 0;
+  color: #1d4ed8;
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.095), rgba(37, 99, 235, 0.015));
+}
+.app-shell[data-view="publish"] .skin-business-blue .md-preview blockquote {
+  border-left: 3.5px solid #3b82f6;
+  background: linear-gradient(135deg, #f0f6ff, #f8fbff);
+  color: #334155;
+  padding: 14px 18px;
+  border-radius: 0 12px 12px 0;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.12);
+}
 .app-shell[data-view="publish"] .skin-business-blue .md-preview strong { color: #1d4ed8; }
+.app-shell[data-view="publish"] .skin-business-blue .md-preview th { background: #eff6ff; color: #1e3a8a; }
 
+/* 皮肤 2：暖纸书卷 */
 .app-shell[data-view="publish"] .skin-warm-paper {
-  background: #fbf8f1 !important;
-  color: #2f2a24;
+  background: #fbf7ee !important;
+  color: #2f261d;
+  border: 1px solid #e6dac4;
   --spotlight-bg: rgba(15, 118, 110, 0.13);
   --spotlight-bar: #0f766e;
   --spotlight-ring: rgba(15, 118, 110, 0.28);
   --selection-bg: #99f6e4;
   --selection-text: #134e4a;
 }
-.app-shell[data-view="publish"] .skin-warm-paper .md-preview { color: #2f2a24; }
-.app-shell[data-view="publish"] .skin-warm-paper .md-preview h1 { color: #6b4423; border-bottom: 1.5px solid #d6c3a5; }
-.app-shell[data-view="publish"] .skin-warm-paper .md-preview h2 { color: #8c5319; border-left: none; background: transparent; border-bottom: 1px dashed #e2d5bf; padding: 0 0 5px; }
-.app-shell[data-view="publish"] .skin-warm-paper .md-preview blockquote { border-left-color: #b7791f; background: #f4ecdc; color: #5c4938; }
-.app-shell[data-view="publish"] .skin-warm-paper .md-preview strong { color: #8c5319; }
+.app-shell[data-view="publish"] .skin-warm-paper .md-preview {
+  color: #332920;
+  font-family: var(--font-serif);
+}
+.app-shell[data-view="publish"] .skin-warm-paper .md-preview h1 {
+  color: #5c3718;
+  text-align: center;
+  border-bottom: 3px double #d1b892;
+  padding-bottom: 12px;
+  letter-spacing: 0.04em;
+}
+.app-shell[data-view="publish"] .skin-warm-paper .md-preview h2 {
+  color: #7c4819;
+  border-left: none;
+  background: transparent;
+  border-bottom: 1.5px solid #decba9;
+  padding: 2px 4px 7px;
+  border-radius: 0;
+  letter-spacing: 0.03em;
+}
+.app-shell[data-view="publish"] .skin-warm-paper .md-preview blockquote {
+  border-left: 3px solid #a8702a;
+  background: #f4ebd8;
+  color: #594633;
+  padding: 14px 18px;
+  border-radius: 8px;
+  border-top: 1px solid rgba(168, 112, 42, 0.16);
+  border-bottom: 1px solid rgba(168, 112, 42, 0.16);
+}
+.app-shell[data-view="publish"] .skin-warm-paper .md-preview strong { color: #8c4818; }
+.app-shell[data-view="publish"] .skin-warm-paper .md-preview th { background: #efe4cc; color: #5c3718; }
 
+/* 皮肤 3：深墨极客 */
 .app-shell[data-view="publish"] .skin-geek-code {
+  background: #ffffff !important;
+  border-top: 4px solid #0f172a;
   --spotlight-bg: rgba(244, 63, 94, 0.12);
   --spotlight-bar: #e11d48;
   --spotlight-ring: rgba(244, 63, 94, 0.28);
   --selection-bg: #fbcfe8;
   --selection-text: #831843;
 }
-.app-shell[data-view="publish"] .skin-geek-code .md-preview h1 { border-bottom: 2px solid #06b6d4; }
-.app-shell[data-view="publish"] .skin-geek-code .md-preview h2 {
-  display: inline-block;
-  border-left: none;
-  background: linear-gradient(90deg, #0f172a, #1e293b);
-  color: #38bdf8;
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 1.15em;
+.app-shell[data-view="publish"] .skin-geek-code .md-preview { color: #1e293b; }
+.app-shell[data-view="publish"] .skin-geek-code .md-preview h1 {
+  color: #0f172a;
+  border-bottom: 2px solid #06b6d4;
+  padding-bottom: 10px;
 }
-.app-shell[data-view="publish"] .skin-geek-code .md-preview blockquote { border-left-color: #06b6d4; background: rgba(6, 182, 212, 0.08); }
+.app-shell[data-view="publish"] .skin-geek-code .md-preview h2 {
+  display: inline-flex;
+  align-items: center;
+  border-left: none;
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+  color: #38bdf8;
+  padding: 5px 15px;
+  border-radius: 8px;
+  font-size: 1.12em;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+.app-shell[data-view="publish"] .skin-geek-code .md-preview blockquote {
+  border-left: 4px solid #06b6d4;
+  background: #f0fdfa;
+  color: #155e75;
+  border-radius: 0 10px 10px 0;
+}
 .app-shell[data-view="publish"] .skin-geek-code .md-preview strong { color: #0284c7; }
+.app-shell[data-view="publish"] .skin-geek-code .md-preview th { background: #0f172a; color: #e2e8f0; }
 
+/* 皮肤 4：森氧杂志 */
 .app-shell[data-view="publish"] .skin-fresh-mag {
+  background: #fcfefc !important;
+  border: 1px solid #d5e8dc;
   --spotlight-bg: rgba(234, 88, 12, 0.12);
   --spotlight-bar: #ea580c;
   --spotlight-ring: rgba(234, 88, 12, 0.28);
   --selection-bg: #fed7aa;
   --selection-text: #7c2d12;
 }
-.app-shell[data-view="publish"] .skin-fresh-mag .md-preview h1 { color: #14532d; border-bottom: 2px solid #16a34a; }
-.app-shell[data-view="publish"] .skin-fresh-mag .md-preview h2 { color: #166534; padding-left: 10px; border-left: 4px solid #22c55e; background: transparent; }
-.app-shell[data-view="publish"] .skin-fresh-mag .md-preview blockquote { border-left-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
+.app-shell[data-view="publish"] .skin-fresh-mag .md-preview { color: #223429; }
+.app-shell[data-view="publish"] .skin-fresh-mag .md-preview h1 {
+  color: #14532d;
+  border-bottom: 2px solid #86efac;
+  padding-bottom: 10px;
+}
+.app-shell[data-view="publish"] .skin-fresh-mag .md-preview h2 {
+  display: inline-block;
+  color: #166534;
+  padding: 5px 16px;
+  border-left: 4px solid #16a34a;
+  background: #ecfdf3;
+  border-radius: 4px 999px 999px 4px;
+}
+.app-shell[data-view="publish"] .skin-fresh-mag .md-preview blockquote {
+  border-left: 4px solid #22c55e;
+  background: #f2fbf5;
+  color: #1e4d31;
+  border-radius: 10px;
+  border: 1px solid #ccebd7;
+  border-left-width: 4px;
+}
 .app-shell[data-view="publish"] .skin-fresh-mag .md-preview strong { color: #15803d; }
+.app-shell[data-view="publish"] .skin-fresh-mag .md-preview th { background: #e8f7ee; color: #14532d; }
 
+/* 皮肤 5：小红书视觉卡 */
 .app-shell[data-view="publish"] .skin-xhs-card {
-  background: #fffdfb !important;
+  background: linear-gradient(180deg, #fff8f9 0%, #ffffff 120px) !important;
+  border: 1.5px solid #fecdd3;
+  border-top: 5px solid #f43f5e;
+  box-shadow: 0 18px 42px rgba(244, 63, 94, 0.1) !important;
   --spotlight-bg: rgba(37, 99, 235, 0.11);
   --spotlight-bar: #2563eb;
   --spotlight-ring: rgba(37, 99, 235, 0.26);
   --selection-bg: #bfdbfe;
   --selection-text: #1e3a8a;
 }
-.app-shell[data-view="publish"] .skin-xhs-card .md-preview { color: #222; }
-.app-shell[data-view="publish"] .skin-xhs-card .md-preview h1 { color: #e11d48; border-bottom: 2px solid #fda4af; }
+.app-shell[data-view="publish"] .skin-xhs-card .md-preview { color: #262224; }
+.app-shell[data-view="publish"] .skin-xhs-card .md-preview h1 {
+  color: #be123c;
+  border-bottom: 2px dashed #fda4af;
+  padding-bottom: 10px;
+}
 .app-shell[data-view="publish"] .skin-xhs-card .md-preview h2 {
   display: inline-block;
   border-left: none;
-  background: #fff1f2;
+  background: linear-gradient(135deg, #fff1f2, #ffe4e6);
   color: #be123c;
-  border: 1px solid #fecdd3;
-  padding: 3px 12px;
+  border: 1px solid #fda4af;
+  padding: 4px 15px;
   border-radius: 999px;
   font-size: 1.12em;
+  box-shadow: 0 3px 10px rgba(244, 63, 94, 0.1);
 }
-.app-shell[data-view="publish"] .skin-xhs-card .md-preview blockquote { border-left-color: #f43f5e; background: #fff1f2; color: #881337; }
-.app-shell[data-view="publish"] .skin-xhs-card .md-preview strong { color: #e11d48; }
+.app-shell[data-view="publish"] .skin-xhs-card .md-preview blockquote {
+  border-left: 4px solid #f43f5e;
+  background: #fff5f6;
+  color: #881337;
+  border-radius: 12px;
+  padding: 13px 16px;
+}
+.app-shell[data-view="publish"] .skin-xhs-card .md-preview strong {
+  color: #e11d48;
+  background: linear-gradient(180deg, transparent 58%, rgba(254, 205, 211, 0.55) 58%);
+  padding: 0 2px;
+}
+.app-shell[data-view="publish"] .skin-xhs-card .md-preview th { background: #fff1f2; color: #9f1239; }
 
 .app-shell[data-view="publish"] .preview-canvas ::selection {
   background: var(--selection-bg);
   color: var(--selection-text);
+}
+
+/* 输出总菜单 & HTML/代码实时预览组件 */
+.output-dropdown-menu { min-width: 224px; }
+.modal-html-viewer { max-width: 860px; height: 78vh; }
+.html-modal-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+}
+.html-source-code {
+  flex: 1;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--doc-pre-bg);
+  color: var(--doc-pre-color);
+  font-family: var(--font-mono);
+  font-size: 12.2px;
+  line-height: 1.58;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid var(--border);
+  user-select: text;
+}
+.sandbox-preview-frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+.code-file-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.code-inline-iframe {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+.code-block-wrap { position: relative; padding-top: 36px !important; }
+.code-block-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  gap: 5px;
+  z-index: 5;
+}
+.code-action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.code-action-btn:hover { background: var(--accent); color: #fff; border-color: transparent; }
+
+/* ==================== macOS 专属苹果液态水滴玻璃美学层 (Liquid Glass · 严格隔离 data-os="mac"，绝不影响 Windows!) ==================== */
+html[data-os="mac"] body {
+  background: transparent;
+}
+html[data-os="mac"] .app-shell {
+  background: radial-gradient(ellipse 90% 60% at 20% 0%, rgba(125, 211, 252, 0.12), transparent 55%),
+              radial-gradient(ellipse 70% 50% at 85% 100%, rgba(167, 139, 250, 0.1), transparent 60%),
+              var(--bg-app);
+}
+html[data-os="mac"] .topbar {
+  height: 50px;
+  padding-left: 82px;
+  background: color-mix(in srgb, var(--bg-surface) 74%, transparent);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 18px rgba(15, 23, 42, 0.045);
+}
+html[data-os="mac"][data-dark="1"] .topbar {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 20px rgba(0, 0, 0, 0.28);
+}
+html[data-os="mac"] .sidebar-left,
+html[data-os="mac"] .sidebar-right {
+  background: color-mix(in srgb, var(--bg-sidebar) 70%, transparent);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+}
+html[data-os="mac"] .segmented {
+  border-radius: 999px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--bg-subtle) 72%, transparent);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.45);
+}
+html[data-os="mac"] .seg-btn {
+  border-radius: 999px;
+}
+html[data-os="mac"] .seg-btn.active {
+  background: color-mix(in srgb, var(--bg-surface) 92%, white);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html[data-os="mac"] .btn-primary {
+  border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, white), var(--accent));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+html[data-os="mac"] .icon-btn,
+html[data-os="mac"] .btn-soft {
+  border-radius: 10px;
+}
+html[data-os="mac"] .preview-canvas,
+html[data-os="mac"] .modal-card,
+html[data-os="mac"] .dropdown-menu,
+html[data-os="mac"] .context-menu,
+html[data-os="mac"] .find-bar,
+html[data-os="mac"] .slash-menu {
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: 0 16px 42px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+html[data-os="mac"][data-dark="1"] .preview-canvas,
+html[data-os="mac"][data-dark="1"] .modal-card,
+html[data-os="mac"][data-dark="1"] .dropdown-menu,
+html[data-os="mac"][data-dark="1"] .context-menu {
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+html[data-os="mac"] .status-bar {
+  background: color-mix(in srgb, var(--bg-surface) 76%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 
 /* ==================== 弹窗与 4 标签设置中心 ==================== */

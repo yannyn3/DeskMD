@@ -32,7 +32,6 @@
           <button class="seg-btn" data-view="read">阅读</button>
           <button class="seg-btn active" data-view="split">分屏</button>
           <button class="seg-btn" data-view="write">写作</button>
-          <button id="seg-publish-btn" class="seg-btn" data-view="publish">公众号排版</button>
         </div>
       </div>
 
@@ -48,22 +47,25 @@
           <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
         </button>
 
-        <button id="btn-copy-wechat" class="btn btn-primary btn-sm" title="一键复制带内联样式的富文本">
-          <svg viewBox="0 0 24 24" class="btn-svg"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          <span>复制富文本</span>
-        </button>
-
         <div id="export-dropdown-wrap" class="dropdown">
-          <button id="btn-export-menu" class="icon-btn" title="导出与定位">
-            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <button id="btn-export-menu" class="btn btn-primary btn-sm" title="输出：公众号排版、带图复制、HTML/代码预览与多格式导出">
+            <svg viewBox="0 0 24 24" class="btn-svg"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            <span>输出</span>
           </button>
-          <div id="export-dropdown" class="dropdown-menu" hidden>
+          <div id="export-dropdown" class="dropdown-menu output-dropdown-menu" hidden>
+            <div class="menu-group-label">发布与图文复制</div>
+            <button id="menu-wechat-mode" data-export="wechat-mode">公众号排版模式</button>
+            <button id="menu-copy-wechat" data-export="copy-wechat">复制图文富文本（带内嵌图片）</button>
+            <button data-export="view-html">查看与复制 HTML 源码</button>
+            <div class="dropdown-sep"></div>
+            <div class="menu-group-label">导出成品</div>
+            <button id="btn-export-png" data-export="png">导出高清长图 (PNG)</button>
+            <button data-export="html">导出独立 HTML 文件</button>
+            <button data-export="pdf">打印 / 导出 PDF</button>
             <button data-export="saveas">另存为到指定路径...</button>
             <div class="dropdown-sep"></div>
-            <button data-export="html">导出独立 HTML</button>
-            <button data-export="pdf">打印 / 导出 PDF</button>
-            <button id="btn-export-png" data-export="png">导出高清长图 (PNG)</button>
-            <div class="dropdown-sep"></div>
+            <div class="menu-group-label">代码与定位</div>
+            <button data-export="preview-code">HTML / 代码实时预览</button>
             <button data-export="reveal">在文件夹中定位</button>
           </div>
         </div>
@@ -116,21 +118,24 @@
     <!-- 公众号排版专属皮肤工具栏 -->
     <div id="publish-bar" class="publish-bar" hidden>
       <div class="publish-bar-left">
-        <span class="publish-label">公众号皮肤</span>
+        <span class="publish-label">杂志排版</span>
         <div id="skin-pills" class="skin-pills">
-          <button class="skin-pill active" data-skin="business-blue">极简商务蓝</button>
+          <button class="skin-pill active" data-skin="business-blue">旗舰蓝刊</button>
           <button class="skin-pill" data-skin="warm-paper">暖纸书卷</button>
-          <button class="skin-pill" data-skin="geek-code">极客暗码</button>
-          <button class="skin-pill" data-skin="fresh-mag">清新杂志</button>
-          <button id="skin-xhs-pill" class="skin-pill" data-skin="xhs-card">小红书卡片</button>
+          <button class="skin-pill" data-skin="geek-code">深墨极客</button>
+          <button class="skin-pill" data-skin="fresh-mag">森氧杂志</button>
+          <button id="skin-xhs-pill" class="skin-pill" data-skin="xhs-card">小红书视觉卡</button>
         </div>
       </div>
       <div class="publish-bar-right">
-        <span class="publish-label">画布宽度</span>
         <div class="segmented segmented-sm">
           <button class="seg-btn active" data-width="mobile">手机 430px</button>
-          <button class="seg-btn" data-width="desktop">阅读 760px</button>
+          <button class="seg-btn" data-width="desktop">宽幅 760px</button>
         </div>
+        <button id="btn-publish-copy" class="btn btn-primary btn-xs">复制图文</button>
+        <button id="btn-publish-png" class="btn btn-soft btn-xs">导长图</button>
+        <button id="btn-publish-html" class="btn btn-soft btn-xs">HTML</button>
+        <button id="btn-publish-exit" class="btn btn-soft btn-xs">退出</button>
       </div>
     </div>
 
@@ -446,13 +451,39 @@
     </div>
   </div>
 
+  <!-- HTML 源码查看、一键复制与零进程沙盒预览弹窗 -->
+  <div id="html-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-html-viewer">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h3 id="html-modal-title">HTML 源码与实时预览</h3>
+          <div class="segmented segmented-sm">
+            <button class="seg-btn active" data-htmltab="inline">公众号内联 HTML</button>
+            <button class="seg-btn" data-htmltab="standalone">完整网页 HTML</button>
+            <button class="seg-btn" data-htmltab="sandbox">▶ 网页实时预览</button>
+          </div>
+        </div>
+        <button id="btn-close-html-modal" class="icon-btn">×</button>
+      </div>
+      <div class="modal-body html-modal-body">
+        <pre id="html-source-code" class="html-source-code"></pre>
+        <iframe id="sandbox-preview-frame" class="sandbox-preview-frame" sandbox="allow-scripts" hidden></iframe>
+      </div>
+      <div class="modal-footer">
+        <span class="tb-hint" style="margin-right:auto">零后台进程沙盒渲染，关闭即释放内存</span>
+        <button id="btn-copy-html-source" class="btn btn-primary btn-sm">一键复制 HTML</button>
+        <button id="btn-done-html-modal" class="btn btn-soft btn-sm">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 5 分区双栏设置中心（左侧导航 + 顶部实时检索，降低寻找与学习成本，功能 100% 保留） -->
   <div id="settings-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-settings">
       <div class="modal-header settings-modal-header">
         <div class="settings-header-title">
           <h3>DeskMD 设置中心</h3>
-          <span class="settings-version-pill">v2.8.1</span>
+          <span class="settings-version-pill">v2.9.0</span>
         </div>
         <div class="settings-search-wrap">
           <svg class="settings-search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -694,19 +725,19 @@
             <div class="settings-section">
               <div class="settings-section-title">顶栏按钮与排版功能显隐</div>
               <label class="switch-row">
-                <div><div class="switch-title">公众号排版模式</div><div class="switch-desc">顶栏「公众号排版」标签与 5 套发布皮肤</div></div>
+                <div><div class="switch-title">公众号排版模式</div><div class="switch-desc">「输出」菜单中的公众号排版与 5 套杂志皮肤</div></div>
                 <input type="checkbox" id="opt-wechat-mode" class="toggle-switch" checked />
               </label>
               <label class="switch-row">
-                <div><div class="switch-title">小红书卡片与长图导出</div><div class="switch-desc">小红书卡片皮肤及菜单中的 PNG 长图导出</div></div>
+                <div><div class="switch-title">小红书视觉卡与长图导出</div><div class="switch-desc">小红书卡片皮肤及「输出」菜单中的 PNG 长图导出</div></div>
                 <input type="checkbox" id="opt-xhs-skin" class="toggle-switch" checked />
               </label>
               <label class="switch-row">
-                <div><div class="switch-title">顶栏「复制富文本」按钮</div><div class="switch-desc">纯本地记笔记时可关闭，让顶栏更清爽</div></div>
+                <div><div class="switch-title">「输出」菜单中的「复制图文富文本」</div><div class="switch-desc">一键带图内联复制，可直接粘贴到公众号、Word 与飞书</div></div>
                 <input type="checkbox" id="opt-wechat-copy" class="toggle-switch" checked />
               </label>
               <label class="switch-row">
-                <div><div class="switch-title">顶栏「导出与定位」菜单</div><div class="switch-desc">包含另存为、导出 HTML / PDF / PNG 及定位文件夹</div></div>
+                <div><div class="switch-title">顶栏「输出」总菜单</div><div class="switch-desc">汇聚公众号排版、带图复制、HTML/代码预览、导出与定位</div></div>
                 <input type="checkbox" id="opt-export-menu" class="toggle-switch" checked />
               </label>
               <label class="switch-row">
@@ -740,6 +771,10 @@
               <label class="switch-row">
                 <div><div class="switch-title">同时管理 <code>.txt</code> 纯文本文件</div><div class="switch-desc">侧边栏、全文秒搜与右键预览一并支持 <code>.txt</code></div></div>
                 <input type="checkbox" id="opt-txt-files" class="toggle-switch" checked />
+              </label>
+              <label class="switch-row">
+                <div><div class="switch-title">同时查看代码与 HTML 文件</div><div class="switch-desc">支持直接浏览 <code>.html</code> / <code>.css</code> / <code>.js</code> / <code>.json</code> / <code>.py</code> / <code>.svg</code> 并实时沙盒预览网页</div></div>
+                <input type="checkbox" id="opt-code-files" class="toggle-switch" checked />
               </label>
             </div>
           </div>
@@ -798,8 +833,8 @@
             </div>
 
             <div class="settings-section">
-              <div class="settings-section-title">软件版本与自动更新（当前 v2.8.1）</div>
-              <div id="update-status-text" class="update-status-line">当前版本：v2.8.1 · 点击右侧按钮即可检查 GitHub 最新发行版</div>
+              <div class="settings-section-title">软件版本与自动更新（当前 v2.9.0）</div>
+              <div id="update-status-text" class="update-status-line">当前版本：v2.9.0 · 点击右侧按钮即可检查 GitHub 最新发行版</div>
               <label class="switch-row">
                 <div>
                   <div class="switch-title">启动时自动检查新版本</div>
