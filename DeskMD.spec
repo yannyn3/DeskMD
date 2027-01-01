@@ -15,7 +15,7 @@ excludes = [
     "pytest", "IPython", "jupyter", "notebook",
 ]
 
-hiddenimports = ["app.server", "app.win_integration", "app.win_space_preview", "app.win_tray", "app.mcp_server"]
+hiddenimports = ["app.server", "app.win_integration", "app.win_space_preview", "app.win_tray", "app.mcp_server", "app.updater"]
 if sys.platform == "darwin":
     hiddenimports += [
         "webview.platforms.cocoa",
@@ -81,8 +81,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "DeskMD",
             "CFBundleDisplayName": "DeskMD",
-            "CFBundleShortVersionString": "2.8.0",
-            "CFBundleVersion": "2.8.0",
+            "CFBundleShortVersionString": "2.8.1",
+            "CFBundleVersion": "2.8.1",
             "LSMinimumSystemVersion": "12.0",
             "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {

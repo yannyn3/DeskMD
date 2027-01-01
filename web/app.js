@@ -88,6 +88,8 @@
       enableSpacePreview: true,
       lockWindowSize: false,
       closeAction: "tray",
+      autoCheckUpdate: true,
+      autoUpdate: false,
       defaultView: "split",
       fontSize: 15.5,
       lineHeight: 1.82,
@@ -103,6 +105,8 @@
     mirrorCacheKey: "",
     toolboxExpanded: false,
     pendingRemoveAction: null,
+    pendingParentDir: "",
+    updateInfo: null,
     mcpAgentPrompt: "",
     workspaceFilesFlat: [],
     find: { matches: [], idx: -1 },
@@ -733,6 +737,8 @@
       "opt-quick-mini": "quickOpenAsMini",
       "opt-space-preview": "enableSpacePreview",
       "opt-lock-window-size": "lockWindowSize",
+      "opt-auto-check-update": "autoCheckUpdate",
+      "opt-auto-update": "autoUpdate",
     };
     Object.entries(map).forEach(([id, key]) => {
       const el = $(id);
@@ -1283,9 +1289,11 @@
       if (node.type === "dir") {
         const wrap = document.createElement("div");
         wrap.className = "tree-dir" + (depth === 0 ? " open" : "");
+        wrap.dataset.dirPath = node.path;
         const row = document.createElement("div");
         row.className = "tree-dir-row";
-        row.innerHTML = `<span class="tree-caret">▶</span>${SVG_FOLDER}<span class="tree-label">${escapeHtml(node.name)}</span>`;
+        const emptyTag = node.empty ? `<span class="tree-empty-tag">空</span>` : "";
+        row.innerHTML = `<span class="tree-caret">▶</span>${SVG_FOLDER}<span class="tree-label">${escapeHtml(node.name)}</span>${emptyTag}`;
         row.onclick = () => wrap.classList.toggle("open");
         row.oncontextmenu = (e) => showFileContextMenu(e, { path: node.path, name: node.name, isDir: true, isTab: false });
         const children = document.createElement("div");
@@ -1444,6 +1452,12 @@
     }
   }
 
+  function parentDirOf(p) {
+    const clean = String(p || "").replace(/[\\/]+$/, "");
+    const idx = Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\"));
+    return idx > 0 ? clean.slice(0, idx) : clean;
+  }
+
   function showFileContextMenu(e, target) {
     e.preventDefault();
     e.stopPropagation();
@@ -1458,9 +1472,11 @@
         : "从最近列表移除（不删硬盘文件）";
     }
     menu.querySelector('[data-ctx="open"]').hidden = Boolean(target.isDir);
+    if ($("ctx-new-file")) $("ctx-new-file").hidden = false;
+    if ($("ctx-new-folder")) $("ctx-new-folder").hidden = false;
     menu.hidden = false;
     const x = Math.min(e.clientX, window.innerWidth - 230);
-    const y = Math.min(e.clientY, window.innerHeight - 210);
+    const y = Math.min(e.clientY, window.innerHeight - 260);
     menu.style.left = `${Math.max(8, x)}px`;
     menu.style.top = `${Math.max(8, y)}px`;
   }
@@ -1478,6 +1494,10 @@
       const act = btn.dataset.ctx;
       if (act === "open") {
         await openFile(t.path, true);
+      } else if (act === "new-file") {
+        openNewFileModal(t.isDir ? t.path : parentDirOf(t.path));
+      } else if (act === "new-folder") {
+        openNewFolderModal(t.isDir ? t.path : parentDirOf(t.path));
       } else if (act === "reveal") {
         try {
           await api("/api/reveal", { method: "POST", body: JSON.stringify({ path: t.path }) });
@@ -3010,8 +3030,8 @@
     if (window.pywebview && window.pywebview.api) window.pywebview.api.toggle_maximize();
   });
 
-  // 所有弹窗支持点击遮罩关闭 + 新建文档支持回车提交 + 编辑区智能括号/Tab缩进
-  ["settings-modal", "table-modal", "newfile-modal", "confirm-remove-modal", "quickopen-modal"].forEach((mid) => {
+  // 所有弹窗支持点击遮罩关闭 + 新建文档/子文件夹支持回车提交 + 编辑区智能括号/Tab缩进
+  ["settings-modal", "table-modal", "newfile-modal", "newfolder-modal", "confirm-remove-modal", "quickopen-modal"].forEach((mid) => {
     $(mid).addEventListener("click", (e) => {
       if (e.target === $(mid)) {
         state.recordingShortcutKey = null;
@@ -3034,6 +3054,9 @@
   };
   $("newfile-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); $("newfile-confirm").click(); }
+  });
+  $("newfolder-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); $("newfolder-confirm").click(); }
   });
   elEditor.addEventListener("keydown", (e) => {
     if (elEditor.isComposing || e.isComposing) return;
@@ -3523,6 +3546,8 @@
     ["opt-quick-mini", "quickOpenAsMini", false],
     ["opt-space-preview", "enableSpacePreview", false],
     ["opt-lock-window-size", "lockWindowSize", false],
+    ["opt-auto-check-update", "autoCheckUpdate", false],
+    ["opt-auto-update", "autoUpdate", false],
   ];
   toggleBindings.forEach(([id, key, reloadTree]) => {
     $(id).onchange = (e) => saveUiSettings({ [key]: e.target.checked }, reloadTree);
@@ -3604,7 +3629,115 @@
     showToast(r.message || "已移除");
   };
 
-  // 打开目录/文件/新建
+  // ==================== 自动检查与一键更新 ====================
+  let updatePollTimer = null;
+
+  async function checkUpdates(silent = false) {
+    const stEl = $("update-status-text");
+    const btnCheck = $("btn-check-update");
+    const btnInstall = $("btn-install-update");
+    if (!silent && stEl) stEl.textContent = "正在连接 GitHub Releases 检查最新版本...";
+    if (btnCheck) btnCheck.disabled = true;
+    try {
+      const res = await api("/api/update/check");
+      state.updateInfo = res;
+      if (!res.ok) {
+        if (!silent) {
+          if (stEl) stEl.textContent = res.message || "检查更新失败，请检查网络连接";
+          showToast(res.message || "检查更新失败");
+        }
+        return res;
+      }
+      if (res.has_update) {
+        const msg = `发现新版本 v${res.latest_version}（当前 v${res.current_version}）`;
+        if (stEl) stEl.textContent = `${msg} · 可一键自动下载安装`;
+        if (btnInstall) {
+          btnInstall.hidden = false;
+          btnInstall.textContent = `立即下载并安装 v${res.latest_version}`;
+        }
+        if ($("update-banner") && $("update-banner-text")) {
+          $("update-banner-text").textContent = `${msg}，点击右侧即可升级`;
+          $("update-banner").hidden = false;
+        }
+        if (silent && state.uiSettings.autoUpdate) {
+          showToast(`${msg}，已开启自动更新，正在后台下载...`);
+          triggerInstallUpdate();
+        } else if (!silent) {
+          showToast(msg);
+        }
+      } else {
+        if (stEl) stEl.textContent = `当前已是最新版本 (v${res.current_version})`;
+        if (btnInstall) btnInstall.hidden = true;
+        if (!silent) showToast(`当前已是最新版本 (v${res.current_version})`);
+      }
+      return res;
+    } catch (err) {
+      if (!silent) {
+        if (stEl) stEl.textContent = `检查更新失败：${err.message}`;
+        showToast(`检查更新失败：${err.message}`);
+      }
+      return null;
+    } finally {
+      if (btnCheck) btnCheck.disabled = false;
+    }
+  }
+
+  function pollUpdateProgress() {
+    clearInterval(updatePollTimer);
+    updatePollTimer = setInterval(async () => {
+      try {
+        const st = await api("/api/update/status");
+        const stEl = $("update-status-text");
+        if (st.message && stEl) stEl.textContent = st.message;
+        if (st.message && $("update-banner") && !$("update-banner").hidden) {
+          $("update-banner-text").textContent = st.message;
+        }
+        if (st.state === "ready_to_restart" || st.state === "downloaded" || st.state === "error") {
+          clearInterval(updatePollTimer);
+          if (st.message) showToast(st.message);
+          if ($("btn-install-update")) $("btn-install-update").disabled = false;
+          if ($("btn-banner-update")) $("btn-banner-update").disabled = false;
+        }
+      } catch (_) {
+        clearInterval(updatePollTimer);
+      }
+    }, 600);
+  }
+
+  async function triggerInstallUpdate() {
+    const info = state.updateInfo || {};
+    if ($("btn-install-update")) $("btn-install-update").disabled = true;
+    if ($("btn-banner-update")) $("btn-banner-update").disabled = true;
+    try {
+      const res = await api("/api/update/install", {
+        method: "POST",
+        body: JSON.stringify({
+          download_url: info.download_url || "",
+          asset_name: info.asset_name || "",
+          latest_version: info.latest_version || "",
+        }),
+      });
+      if (!res.ok) {
+        showToast(res.message || "无法启动更新下载");
+        if ($("btn-install-update")) $("btn-install-update").disabled = false;
+        if ($("btn-banner-update")) $("btn-banner-update").disabled = false;
+        return;
+      }
+      showToast("正在后台下载新版本，请稍候...");
+      pollUpdateProgress();
+    } catch (err) {
+      showToast(`启动更新失败：${err.message}`);
+      if ($("btn-install-update")) $("btn-install-update").disabled = false;
+      if ($("btn-banner-update")) $("btn-banner-update").disabled = false;
+    }
+  }
+
+  $("btn-check-update").onclick = () => checkUpdates(false);
+  $("btn-install-update").onclick = () => triggerInstallUpdate();
+  $("btn-banner-update").onclick = () => triggerInstallUpdate();
+  $("btn-banner-dismiss").onclick = () => { $("update-banner").hidden = true; };
+
+  // 打开目录/文件/新建文档/新建子文件夹
   $("btn-add-folder").onclick = async () => {
     const res = await api("/api/pick-folder", { method: "POST" });
     if (!res.cancelled && res.workspace) { await loadWorkspaces(res.workspace.path); showToast(`已挂载目录：${res.workspace.name}`); }
@@ -3613,23 +3746,83 @@
     const res = await api("/api/pick-file", { method: "POST" });
     if (!res.cancelled && res.path) await openFile(res.path, true);
   };
-  $("btn-new-file").onclick = () => {
-    if (!state.activeWorkspace) return showToast("请先选择一个工作区");
+
+  function openNewFileModal(parentDir = "") {
+    if (!parentDir && !state.activeWorkspace) return showToast("请先选择一个工作区");
+    state.pendingParentDir = parentDir || state.activeWorkspace.path;
+    const tip = $("newfile-parent-tip");
+    if (tip) {
+      tip.textContent = `创建位置：${state.pendingParentDir}`;
+      tip.hidden = false;
+    }
     $("newfile-input").value = "";
     $("newfile-modal").hidden = false;
     setTimeout(() => $("newfile-input").focus(), 30);
-  };
+  }
+
+  function openNewFolderModal(parentDir = "") {
+    if (!parentDir && !state.activeWorkspace) return showToast("请先选择一个工作区");
+    state.pendingParentDir = parentDir || state.activeWorkspace.path;
+    const tip = $("newfolder-parent-tip");
+    if (tip) tip.textContent = `父目录：${state.pendingParentDir}`;
+    $("newfolder-input").value = "";
+    $("newfolder-modal").hidden = false;
+    setTimeout(() => $("newfolder-input").focus(), 30);
+  }
+
+  function expandTreeToPath(targetPath) {
+    const normT = normPath(targetPath);
+    document.querySelectorAll(".tree-dir[data-dir-path]").forEach((el) => {
+      const dp = normPath(el.dataset.dirPath);
+      if (normT === dp || normT.startsWith(dp + "/")) el.classList.add("open");
+    });
+  }
+
+  $("btn-new-file").onclick = () => openNewFileModal("");
+  $("btn-new-folder").onclick = () => openNewFolderModal("");
   $("newfile-cancel").onclick = $("btn-close-newfile").onclick = () => { $("newfile-modal").hidden = true; };
   $("newfile-confirm").onclick = async () => {
     const rel = $("newfile-input").value.trim();
     if (!rel) return;
     try {
-      const res = await api("/api/file/create", { method: "POST", body: JSON.stringify({ workspace_path: state.activeWorkspace.path, rel_path: rel }) });
+      const res = await api("/api/file/create", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_path: state.activeWorkspace ? state.activeWorkspace.path : state.pendingParentDir,
+          parent_dir: state.pendingParentDir,
+          rel_path: rel,
+        }),
+      });
       $("newfile-modal").hidden = true;
-      await selectWorkspace(state.activeWorkspace);
+      if (state.activeWorkspace) {
+        await selectWorkspace(state.activeWorkspace);
+        expandTreeToPath(parentDirOf(res.path));
+      }
       await openFile(res.path);
       showToast(`已新建：${res.name}`);
     } catch (e) { showToast(`新建失败：${e.message}`); }
+  };
+
+  $("newfolder-cancel").onclick = $("btn-close-newfolder").onclick = () => { $("newfolder-modal").hidden = true; };
+  $("newfolder-confirm").onclick = async () => {
+    const rel = $("newfolder-input").value.trim();
+    if (!rel) return;
+    try {
+      const res = await api("/api/folder/create", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_path: state.activeWorkspace ? state.activeWorkspace.path : state.pendingParentDir,
+          parent_dir: state.pendingParentDir,
+          rel_path: rel,
+        }),
+      });
+      $("newfolder-modal").hidden = true;
+      if (state.activeWorkspace) {
+        await selectWorkspace(state.activeWorkspace);
+        expandTreeToPath(res.path);
+      }
+      showToast(`已创建子文件夹：${res.name}`);
+    } catch (e) { showToast(`创建文件夹失败：${e.message}`); }
   };
 
   // 导出下拉 & 编辑栏菜单统一互斥关闭
@@ -3898,6 +4091,9 @@
     }
 
     if (params.get("qa") !== "1") {
+      if (state.uiSettings.autoCheckUpdate !== false) {
+        setTimeout(() => { checkUpdates(true); }, 3500);
+      }
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) flushPendingOpensNow();
       });
@@ -3944,6 +4140,7 @@
       if (!$("table-modal").hidden) { $("table-modal").hidden = true; return; }
       if (!$("confirm-remove-modal").hidden) { state.pendingRemoveAction = null; $("confirm-remove-modal").hidden = true; return; }
       if (!$("newfile-modal").hidden) { $("newfile-modal").hidden = true; return; }
+      if (!$("newfolder-modal").hidden) { $("newfolder-modal").hidden = true; return; }
       if (state.quickMode && window.pywebview && window.pywebview.api) {
         if (window.pywebview.api.dismiss_quick) window.pywebview.api.dismiss_quick();
         else window.pywebview.api.minimize();

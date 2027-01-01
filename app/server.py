@@ -24,7 +24,7 @@ if not getattr(sys, "frozen", False):
     if _root_str not in sys.path:
         sys.path.insert(0, _root_str)
 
-from app import win_integration
+from app import updater, win_integration
 
 # 兼容 PyInstaller 打包（_MEIPASS）与源码运行；macOS 打包态严格写入 ~/Library/Application Support/DeskMD（杜绝 .app/.dmg 只读目录崩溃！）
 if getattr(sys, "frozen", False):
@@ -137,6 +137,8 @@ DEFAULT_UI_SETTINGS: dict[str, Any] = {
     "enableSpacePreview": True,
     "lockWindowSize": False,
     "closeAction": "tray",
+    "autoCheckUpdate": True,
+    "autoUpdate": False,
     "defaultView": "split",
     "fontSize": 15.5,
     "lineHeight": 1.82,
@@ -353,7 +355,13 @@ def build_tree(root: Path, base: Path, allowed_exts: set[str], depth: int = 0, m
             if name in SKIP_DIRS:
                 continue
             children = build_tree(entry, base, allowed_exts, depth + 1, max_depth)
-            if children:
+            is_empty_dir = False
+            if not children and name.lower() not in {"assets", "images", "img", "static", "media"}:
+                try:
+                    is_empty_dir = next(entry.iterdir(), None) is None
+                except OSError:
+                    is_empty_dir = False
+            if children or is_empty_dir:
                 nodes.append(
                     {
                         "type": "dir",
@@ -361,6 +369,7 @@ def build_tree(root: Path, base: Path, allowed_exts: set[str], depth: int = 0, m
                         "path": str(entry),
                         "rel": entry.relative_to(base).as_posix(),
                         "children": children,
+                        "empty": is_empty_dir,
                     }
                 )
         elif entry.suffix.lower() in allowed_exts:
@@ -512,11 +521,19 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/health":
-                self._send_json({"status": "ok", "app": "DeskMD", "version": "2.8.0", "time": time.time()})
+                self._send_json({"status": "ok", "app": "DeskMD", "version": updater.APP_VERSION, "time": time.time()})
                 return
 
             if route == "/api/mcp-info":
                 self._send_json(win_integration.get_mcp_config_info())
+                return
+
+            if route == "/api/update/check":
+                self._send_json(updater.check_for_updates(updater.APP_VERSION))
+                return
+
+            if route == "/api/update/status":
+                self._send_json(updater.get_update_status())
                 return
 
             if route == "/api/workspaces":
@@ -837,9 +854,10 @@ class DeskMDHandler(BaseHTTPRequestHandler):
 
             if route == "/api/file/create":
                 cfg = load_config()
-                root = Path(str(body.get("workspace_path", ""))).resolve()
-                if not is_path_allowed(root, cfg):
-                    self._send_error_json(403, "未授权的工作区")
+                base_raw = str(body.get("parent_dir") or body.get("workspace_path") or "").strip()
+                root = Path(base_raw).resolve()
+                if not is_path_allowed(root, cfg) or not root.exists() or not root.is_dir():
+                    self._send_error_json(403, "未授权的目标目录")
                     return
                 rel = str(body.get("rel_path", "")).strip().lstrip("/\\")
                 if not rel:
@@ -862,6 +880,39 @@ class DeskMDHandler(BaseHTTPRequestHandler):
                 add_recent_file(cfg, str(target))
                 save_config(cfg)
                 self._send_json({"ok": True, "path": str(target), "name": target.name})
+                return
+
+            if route == "/api/folder/create":
+                cfg = load_config()
+                base_raw = str(body.get("parent_dir") or body.get("workspace_path") or "").strip()
+                if not base_raw:
+                    self._send_error_json(400, "缺少目标父目录")
+                    return
+                root = Path(base_raw).resolve()
+                if not is_path_allowed(root, cfg) or not root.exists() or not root.is_dir():
+                    self._send_error_json(403, "未授权的目标目录")
+                    return
+                rel = str(body.get("rel_path", "")).strip().strip("/\\")
+                if not rel:
+                    self._send_error_json(400, "文件夹名称不能为空")
+                    return
+                target = (root / rel).resolve()
+                if root not in target.parents:
+                    self._send_error_json(403, "非法子文件夹路径")
+                    return
+                if target.exists():
+                    self._send_error_json(409, "同名文件夹或文件已存在")
+                    return
+                target.mkdir(parents=True, exist_ok=True)
+                self._send_json({"ok": True, "path": str(target), "name": target.name, "rel": target.relative_to(root).as_posix()})
+                return
+
+            if route == "/api/update/install":
+                dl_url = str(body.get("download_url") or "").strip()
+                asset_name = str(body.get("asset_name") or "").strip()
+                latest_ver = str(body.get("latest_version") or "").strip()
+                res = updater.start_update_install(dl_url, asset_name, latest_ver, DATA_DIR, APP_ROOT)
+                self._send_json(res)
                 return
 
             if route == "/api/upload-image":

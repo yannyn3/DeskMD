@@ -8,7 +8,7 @@
     <a href="docs/DEVELOPMENT.md"><strong>开发文档</strong></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-v2.8.0-2563eb?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/version-v2.8.1-2563eb?style=flat-square" alt="Version" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20M1+-06b6d4?style=flat-square" alt="Platform" />
     <img src="https://img.shields.io/badge/MCP-Stdio%20JSON--RPC%202.0-8b5cf6?style=flat-square" alt="MCP Ready" />
     <img src="https://img.shields.io/badge/backend-Zero--Dep%20Python%20Stdlib-16a34a?style=flat-square" alt="Zero Dep" />
@@ -63,8 +63,8 @@
 
 | 平台 | 下载包 | 使用方式 |
 | :--- | :--- | :--- |
-| **Windows (x64)** | `DeskMD-v2.8.0-Windows-x64.zip` | 解压后双击 `DeskMD.exe` 即可运行（依赖系统自带 WebView2） |
-| **macOS Apple Silicon (M1+)** | `DeskMD-v2.8.0-macOS-AppleSilicon-M1.dmg` | 打开 `.dmg` 将 `DeskMD.app` 拖入「应用程序」（若首次被系统拦截，双击镜像内附带的一键修复脚本即可） |
+| **Windows (x64)** | `DeskMD-v2.8.1-Windows-x64.zip` | 解压后双击 `DeskMD.exe` 即可运行（内置自动检查与一键热更新） |
+| **macOS Apple Silicon (M1+)** | `DeskMD-v2.8.1-macOS-AppleSilicon-M1.dmg` | 打开 `.dmg` 将 `DeskMD.app` 拖入「应用程序」（若首次被系统拦截，双击镜像内附带的一键修复脚本即可） |
 
 ---
 

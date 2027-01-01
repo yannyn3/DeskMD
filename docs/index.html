@@ -742,7 +742,7 @@
         <a href="#" class="brand">
           <img src="images/icon.png" alt="DeskMD" />
           <span>DeskMD</span>
-          <span class="brand-ver">v2.8</span>
+          <span class="brand-ver" id="nav-ver">v2.8.1</span>
         </a>
         <div class="nav-links">
           <a href="#showcase">视觉体验</a>
@@ -750,7 +750,7 @@
           <a href="#architecture">核心架构</a>
           <a href="#workflow">沉浸写作</a>
           <a href="https://github.com/yannyn3/DeskMD" target="_blank">GitHub</a>
-          <a href="#download" class="nav-dl">立即获取</a>
+          <a href="https://github.com/yannyn3/DeskMD/releases/latest" id="nav-dl-btn" class="nav-dl" download>立即下载最新版</a>
         </div>
       </nav>
     </div>
@@ -766,12 +766,15 @@
         抛弃沉重 Electron 壳层，以纯标准库引擎锻造的离线 Markdown 桌面工作台。支持后台托盘休眠与开机自启、零依赖标准 MCP 版（一键交由 AI Agent 自动安装联动）、自动折行紧/回车段距疏的段落感心流写作，以及昼夜六套莫兰迪护眼主题。
       </p>
       <div class="hero-actions">
-        <a class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
-          下载 v2.8 桌面版
+        <a id="hero-dl-primary" class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" download>
+          ⬇ 立即下载最新版
         </a>
-        <a class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD" target="_blank">
-          浏览 GitHub 源码 →
+        <a id="hero-dl-alt" class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD/releases/latest" download>
+          其他系统版本 →
         </a>
+      </div>
+      <div id="dl-live-hint" style="margin:-24px auto 34px;font-family:var(--font-mono);font-size:12px;color:var(--text-dim);">
+        自动识别当前系统 · 点击直接下载最新安装包 · 支持应用内自动检查更新
       </div>
 
       <div class="telemetry">
@@ -919,16 +922,20 @@
         <h2>开启你的静谧写作宇宙</h2>
         <p>MIT 协议完全开源免费，零云端账号绑定，零隐私数据采集。GitHub Actions 自动构建全平台独立安装包。</p>
         <div class="hero-actions" style="margin-bottom:0">
-          <a class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" target="_blank">
-            ⬇ 下载 Windows / macOS M1 发行版
+          <a id="portal-dl-primary" class="btn btn-quantum" href="https://github.com/yannyn3/DeskMD/releases/latest" download>
+            ⬇ 自动下载当前系统最新版
           </a>
-          <a class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD" target="_blank">
-            ★ GitHub 仓库
+          <a id="portal-dl-alt" class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD/releases/latest" download>
+            下载另一平台版本
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/yannyn3/DeskMD/releases" target="_blank">
+            全部版本 / Releases
           </a>
         </div>
         <div class="arch-chips">
           <span>Windows 10 / 11 (x64 .zip)</span>
           <span>macOS Apple Silicon M1+ (.dmg)</span>
+          <span>内置自动检查与一键更新</span>
           <span>MIT Open Source</span>
         </div>
       </div>
@@ -942,6 +949,66 @@
   </div>
 
   <script>
+    // ==================== 自动识别系统 + 拉取 GitHub 最新版直链（点击即自动下载！） ====================
+    (function initAutoLatestDownload() {
+      const FALLBACK_VER = "v2.8.1";
+      const BASE_DL = `https://github.com/yannyn3/DeskMD/releases/latest/download`;
+      const isMac = /Mac|iPhone|iPad|Macintosh/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
+
+      function applyLinks(ver, winUrl, macUrl) {
+        const primaryUrl = isMac ? macUrl : winUrl;
+        const altUrl = isMac ? winUrl : macUrl;
+        const primaryLabel = isMac ? `⬇ 下载 macOS M1 版 (${ver} .dmg)` : `⬇ 下载 Windows 版 (${ver} .zip)`;
+        const altLabel = isMac ? `Windows 版 (${ver} .zip)` : `macOS M1 版 (${ver} .dmg)`;
+
+        const navVer = document.getElementById("nav-ver");
+        if (navVer) navVer.textContent = ver;
+
+        ["nav-dl-btn", "hero-dl-primary", "portal-dl-primary"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.href = primaryUrl;
+          el.setAttribute("download", "");
+          if (id === "nav-dl-btn") el.textContent = isMac ? `下载 Mac ${ver}` : `下载 Win ${ver}`;
+          else el.textContent = primaryLabel;
+        });
+
+        ["hero-dl-alt", "portal-dl-alt"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.href = altUrl;
+          el.setAttribute("download", "");
+          el.textContent = altLabel;
+        });
+
+        const hint = document.getElementById("dl-live-hint");
+        if (hint) {
+          hint.textContent = `已自动识别为 ${isMac ? "macOS (Apple Silicon M1+)" : "Windows (x64)"} · 最新版 ${ver} · 点击即可直接下载安装包`;
+        }
+      }
+
+      // 先挂上零等待直链兜底，再实时查询 GitHub Latest Release 自动追踪未来所有新版本
+      applyLinks(
+        FALLBACK_VER,
+        `${BASE_DL}/DeskMD-${FALLBACK_VER}-Windows-x64.zip`,
+        `${BASE_DL}/DeskMD-${FALLBACK_VER}-macOS-AppleSilicon-M1.dmg`
+      );
+
+      fetch("https://api.github.com/repos/yannyn3/DeskMD/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !data.tag_name) return;
+          const ver = data.tag_name;
+          const assets = data.assets || [];
+          const winAsset = assets.find((a) => /windows.*\.zip$/i.test(a.name || "")) || assets.find((a) => /\.zip$/i.test(a.name || "") && !/mac/i.test(a.name || ""));
+          const macAsset = assets.find((a) => /\.dmg$/i.test(a.name || "")) || assets.find((a) => /mac.*\.zip$/i.test(a.name || ""));
+          const winUrl = (winAsset && winAsset.browser_download_url) || `${BASE_DL}/DeskMD-${ver}-Windows-x64.zip`;
+          const macUrl = (macAsset && macAsset.browser_download_url) || `${BASE_DL}/DeskMD-${ver}-macOS-AppleSilicon-M1.dmg`;
+          applyLinks(ver, winUrl, macUrl);
+        })
+        .catch(() => {});
+    })();
+
     // ==================== 量子形态跃迁（Code -> 图文 / 流程图 / 公式） ====================
     const MORPH_SCENES = {
       doc: {

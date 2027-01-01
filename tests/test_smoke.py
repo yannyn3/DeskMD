@@ -75,7 +75,10 @@ def run_all() -> None:
     orig_cfg = load_config()
     try:
         code, payload, _ = http_req("GET", "/api/health")
-        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.8.0"
+        assert code == 200 and payload["status"] == "ok" and payload["version"] == "2.8.1"
+
+        code, upd_st, _ = http_req("GET", "/api/update/status")
+        assert code == 200 and upd_st.get("state") == "idle"
 
         code, mcp_info, _ = http_req("GET", "/api/mcp-info")
         assert code == 200 and "mcpServers" in str(mcp_info.get("config_json", "")) and len(mcp_info.get("tools", [])) >= 7
@@ -117,9 +120,25 @@ def run_all() -> None:
             tmp_md.write_text("# 测试\n", encoding="utf-8")
             register_external_file(str(tmp_md))
 
-            # 添加并移除临时工作区
+            # 添加临时工作区 + 测试创建多层子文件夹（空文件夹也要在文件树中可见）+ 在子文件夹内新建文档 + 防越权逃逸
             code, wadd, _ = http_req("POST", "/api/workspaces", {"path": str(tmp_dir), "name": "临时测试区"})
             assert code == 200 and any(w["path"] == str(tmp_dir.resolve()) for w in wadd["workspaces"])
+
+            code, fcr, _ = http_req("POST", "/api/folder/create", {"workspace_path": str(tmp_dir), "rel_path": "周报/2027"})
+            assert code == 200 and fcr["ok"] is True and (tmp_dir / "周报" / "2027").is_dir()
+
+            q_ws = urllib.parse.quote(str(tmp_dir))
+            code, tdata, _ = http_req("GET", f"/api/tree?workspace_path={q_ws}")
+            assert code == 200 and any(n["type"] == "dir" and n["name"] == "周报" for n in tdata["tree"]), "新建空子文件夹必须在文件树可见"
+
+            # 防逃逸 403
+            code, _, _ = http_req("POST", "/api/folder/create", {"workspace_path": str(tmp_dir), "rel_path": "../escape_dir"})
+            assert code == 403
+
+            # 在子文件夹内新建文档
+            code, ncr, _ = http_req("POST", "/api/file/create", {"parent_dir": str(tmp_dir / "周报" / "2027"), "rel_path": "第一周"})
+            assert code == 200 and (tmp_dir / "周报" / "2027" / "第一周.md").exists()
+
             code, wrm, _ = http_req("POST", "/api/workspaces/remove", {"path": str(tmp_dir)})
             assert code == 200 and not any(w["path"] == str(tmp_dir.resolve()) for w in wrm["workspaces"])
             assert tmp_dir.exists() and tmp_md.exists(), "移除侧栏工作区不应删除磁盘文件"
